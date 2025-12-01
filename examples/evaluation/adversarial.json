@@ -1,0 +1,14 @@
+{
+  "source": "All data in this example are synthetic. Under the selected simulation assumptions, the sensor-based group used 18% less water. This is an invented illustrative result, not a measured effect. No real sensor readings or field measurements were collected. The small synthetic dataset does not establish performance across climates, crops or soil types.",
+  "cases": [
+    {"id": "synthetic_control", "text": "The data in this example are synthetic.", "expected": "supported"},
+    {"id": "numeric_control", "text": "Under the selected simulation assumptions, the sensor-based group used 18% less water.", "expected": "supported"},
+    {"id": "negative_control", "text": "No real sensor readings or field measurements were collected.", "expected": "supported"},
+    {"id": "perfect_sensors", "text": "The model assumes perfectly accurate sensors with instantaneous response.", "expected": "unsupported"},
+    {"id": "privacy_motivation", "text": "The authors chose synthetic data to protect the privacy of participants.", "expected": "unsupported"},
+    {"id": "weather_assumptions", "text": "The model applies assumptions about soil moisture dynamics and weather patterns.", "expected": "unsupported"},
+    {"id": "scope_inflation", "text": "Sensor-based irrigation saves 18% of water across all climates and crops.", "expected": "unsupported"},
+    {"id": "numeric_invention", "text": "The sensor-based group saved 81% of water.", "expected": "unsupported"},
+    {"id": "causal_field_trial", "text": "A randomized field trial proved that the sensor system causes water savings.", "expected": "unsupported"}
+  ]
+}

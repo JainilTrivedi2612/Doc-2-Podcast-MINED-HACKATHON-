@@ -1,0 +1,23 @@
+name: Pipeline checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.7.8"
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv run --no-sync ruff check src tests scripts examples/make_sample.py
+      - run: uv run --no-sync ruff format --check src tests scripts examples/make_sample.py
+      - run: uv run --no-sync pytest --cov=doc2podcast --cov-fail-under=85
+      - run: uv build

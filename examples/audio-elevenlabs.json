@@ -1,0 +1,12 @@
+{
+  "provider": "elevenlabs",
+  "model": "eleven_multilingual_v2",
+  "voices": {"host": "SET_VOICE_FOR_host", "guest_1": "SET_VOICE_FOR_guest_1"},
+  "language": "en",
+  "pause_ms": 300,
+  "timeout_seconds": 60,
+  "max_retries": 2,
+  "max_characters": 100000,
+  "max_audio_bytes_per_turn": 20971520,
+  "max_duration_seconds": 7200
+}
