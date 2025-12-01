@@ -46,7 +46,11 @@ test("the upload workspace is responsive and validates a chosen PDF", async ({
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-browser-fixture"),
   });
-  await expect(page.getByText("research.pdf", { exact: true })).toBeVisible();
+  await expect(page.getByText("research.pdf", { exact: true })).toHaveCount(2);
+  await page.getByRole("button", { name: /^Quick/ }).click();
+  await expect(
+    page.getByRole("region", { name: "Episode summary" }),
+  ).toContainText("~2 minutes");
   await page.getByRole("button", { name: "Add a guest" }).click();
   await expect(page.getByLabel("Guest 2 name")).toBeVisible();
   await expect(

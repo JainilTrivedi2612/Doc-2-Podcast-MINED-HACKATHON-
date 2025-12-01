@@ -1,6 +1,31 @@
 :root {
-  --canvas: #f6f5f0;
-  --ink: #322b3e;
-  --line: #e2dfd8;
-  --purple: #6652c8;
+  --canvas: #f7f6f2;
+  --surface: #fffefb;
+  --surface-2: #f2f0ea;
+  --ink: #221d2e;
+  --ink-2: #4a4458;
+  --muted: #777083;
+  --line: #e6e2d8;
+  --line-strong: #d6d1c5;
+  --purple: #5b47d6;
+  --purple-ink: #4332b5;
+  --purple-soft: #efecfd;
+  --purple-line: #d8d1fa;
+  --night: #1d1830;
+  --night-2: #2a2342;
+  --night-line: #3a3256;
+  --green: #2e8a62;
+  --green-soft: #e5f4ec;
+  --amber: #a86a12;
+  --amber-soft: #fbf1dc;
+  --red: #c2413a;
+  --red-soft: #fbe9e7;
+  --radius: 18px;
+  --radius-sm: 11px;
+  --shadow: 0 1px 2px rgb(34 29 46 / 5%), 0 8px 24px -12px rgb(34 29 46 / 14%);
+  --shadow-lg: 0 24px 60px -24px rgb(29 24 48 / 35%);
+  --sans:
+    "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --serif: "Fraunces Variable", Georgia, "Times New Roman", serif;
+  --topbar: 64px;
 }

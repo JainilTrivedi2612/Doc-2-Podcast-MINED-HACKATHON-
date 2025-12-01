@@ -6,15 +6,22 @@ job API, evidence-reviewed transcript generation and resumable gTTS/ElevenLabs a
 
 ## The studio
 
-- Upload a paper and choose the host, up to four guests, tone, audience, conversation style
-  and episode length.
-- Follow generation progress in a persistent episode library. Cancel work or resume an
-  interrupted job without losing validated checkpoints.
-- Read the transcript alongside its cited source passages and page references. An independent
-  model reviews spoken sentences; the studio asks you to review the transcript before audio.
+![Studio](docs/ui/studio.png)
+
+- Upload a paper and shape the episode: host and up to four guests, conversation style, tone,
+  audience and a length slider, with a live summary of what will be generated.
+- Follow generation step by step (reading, evidence, claims, outline, script, sentence review)
+  in a persistent episode library. Cancel work or resume an interrupted job without losing
+  validated checkpoints.
+- Read the transcript alongside its cited source passages. Each source opens with its page,
+  section and the surrounding paragraph, and a review tab summarises the independent
+  sentence-level evidence check. The studio asks you to review the transcript before audio.
 - Assign an explicit voice to each speaker using gTTS accents or ElevenLabs voice IDs.
-- Play the assembled MP3, follow its timed transcript, and download audio, WebVTT captions,
-  the measured timeline, Markdown, JSON or the original PDF.
+- Listen in a custom player with chapters, ±15 s skips, playback speed, a follow-along
+  transcript and a mini player that stays on screen; download audio, WebVTT captions, the
+  measured timeline, Markdown, JSON or the original PDF.
+
+![Episode](docs/ui/episode.png)
 
 The responsive interface is served by the Python application, with no separate production
 frontend server. Original notebook-era scripts are preserved in [legacy/colab](legacy/colab/).
