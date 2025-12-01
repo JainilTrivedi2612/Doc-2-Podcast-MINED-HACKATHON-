@@ -61,6 +61,15 @@ export interface Transcript {
   };
   word_count: number;
   estimated_minutes: number;
+  provider?: string;
+  model?: string;
+  review_status?: string;
+  warnings?: string[];
+  grounding_checks?: {
+    reviewer: string;
+    model: string;
+    verdicts: { sentence_id: string; verdict: string; reason: string }[];
+  }[];
 }
 export interface Timeline {
   cues: { index: number; start_seconds: number; end_seconds: number }[];
@@ -71,8 +80,24 @@ export const activeStates = new Set([
   "generating_transcript",
   "generating_audio",
 ]);
-export const artifactURL = (id: string, artifact: string) =>
+export type Artifact =
+  | "audio"
+  | "captions"
+  | "timeline"
+  | "transcript"
+  | "transcript_json"
+  | "source";
+export const artifactURL = (id: string, artifact: Artifact) =>
   `/api/jobs/${encodeURIComponent(id)}/artifacts/${artifact}`;
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -98,7 +123,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       /* Keep the HTTP status when a proxy returns an HTML error. */
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status);
   }
   return response.json();
 }

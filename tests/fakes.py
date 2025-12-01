@@ -1,4 +1,4 @@
-"""Deterministic transport-independent test data, not an alternate generation mode."""
+"""Fake model provider with fixed answers. Used only by tests."""
 
 from doc2podcast.models import ReviewSelection, Usage
 
@@ -74,7 +74,7 @@ class FixtureProvider:
                                 "quote": claims[sentence["claim_ids"][0]]["quote"],
                             }
                         ],
-                        "reason": "Controlled fixture verdict; not a semantic model.",
+                        "reason": "Fixed test verdict.",
                     }
                     for sentence in payload["sentences"]
                 ]

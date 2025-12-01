@@ -1,4 +1,4 @@
-"""Exercise the installed CLI, real parser/pipeline and Groq HTTP serialization together."""
+"""End-to-end CLI test: real PDF parsing and pipeline, with Groq HTTP responses faked."""
 
 import json
 

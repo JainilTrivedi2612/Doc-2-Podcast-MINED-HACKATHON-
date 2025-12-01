@@ -1,4 +1,4 @@
-"""Real codec/assembly checks with a local tone fixture; no speech service requests."""
+"""Audio assembly tests. They use a locally generated tone instead of a speech service."""
 
 import json
 import shutil
@@ -25,7 +25,7 @@ class ToneSpeech:
     def synthesize(self, text, voice, output):
         self.calls.append((text, voice))
         if self.fail_at == len(self.calls):
-            raise ProviderError("Controlled speech outage.")
+            raise ProviderError("Simulated speech outage.")
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(self.source, output)
 

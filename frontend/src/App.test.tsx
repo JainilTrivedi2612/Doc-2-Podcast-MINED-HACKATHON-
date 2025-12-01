@@ -83,8 +83,8 @@ const job = {
   config,
   title: "A research conversation",
   filename: "research.pdf",
-  created_at: "2026-12-14T10:00:00Z",
-  updated_at: "2026-12-14T10:00:00Z",
+  created_at: "2025-12-01T14:00:00Z",
+  updated_at: "2025-12-01T14:00:00Z",
   state: "ready",
   stage: "Transcript ready for review",
   task: "transcript",
@@ -156,9 +156,11 @@ describe("podcast workspace", () => {
       );
       const play = vi
         .spyOn(HTMLMediaElement.prototype, "play")
-        .mockRejectedValue(new DOMException("Controlled media action", name));
+        .mockRejectedValue(new DOMException("Simulated playback error", name));
       const { container } = render(<App />);
-      fireEvent.click(await screen.findByRole("button", { name: "0:01" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Play from 0:01" }),
+      );
       await waitFor(() => expect(play).toHaveBeenCalled());
       const warning = "Press play on the audio player to start listening.";
       if (name === "AbortError")
@@ -217,7 +219,7 @@ describe("podcast workspace", () => {
     render(<App />);
     expect(
       await screen.findByRole("heading", {
-        name: /a paper worth listening to/i,
+        name: "New episode",
       }),
     ).toBeInTheDocument();
     const file = new File(["%PDF-fixture"], "research.pdf", {
@@ -259,7 +261,7 @@ describe("podcast workspace", () => {
     expect(createAudio).toBeEnabled();
     fireEvent.click(createAudio);
     expect(
-      await screen.findByRole("heading", { name: "Your ideas, out loud." }),
+      await screen.findByRole("heading", { name: "Episode audio" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download MP3" })).toHaveAttribute(
       "href",
@@ -289,7 +291,7 @@ describe("podcast workspace", () => {
       ),
     );
     render(<App />);
-    await screen.findByRole("heading", { name: /a paper worth listening to/i });
+    await screen.findByRole("heading", { name: "New episode" });
     fireEvent.change(screen.getByLabelText("Research paper PDF"), {
       target: { files: [new File(["text"], "notes.txt")] },
     });
@@ -320,16 +322,106 @@ describe("podcast workspace", () => {
       }),
     );
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome back." });
+    await screen.findByRole("heading", { name: "Sign in" });
     fireEvent.change(screen.getByLabelText("Access key"), {
       target: { value: "a-fixture-access-key" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Open workspace" }));
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: /a paper worth listening to/i }),
+        screen.getByRole("heading", { name: "New episode" }),
       ).toBeInTheDocument(),
     );
     expect(localStorage.length).toBe(0);
+  });
+  it("confirms deletion in an in-app dialog and shows a missing episode", async () => {
+    let deleted = false;
+    window.history.replaceState({}, "", `/?episode=${id}`);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === "/api/session")
+          return reply({ authenticated: true, authentication_required: false });
+        if (path === "/api/capabilities") return reply(caps);
+        if (path === `/api/jobs/${id}` && init?.method === "DELETE") {
+          deleted = true;
+          return reply({ deleted: true });
+        }
+        if (path === `/api/jobs/${id}`)
+          return deleted ? reply({ detail: "Not found" }, 404) : reply(job);
+        if (path.endsWith("/transcript")) return reply(transcript);
+        return reply({ items: deleted ? [] : [job], total: deleted ? 0 : 1 });
+      }),
+    );
+    const confirm = vi.fn();
+    vi.stubGlobal("confirm", confirm);
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete episode" }),
+    );
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete episode" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete episode",
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "New episode",
+      }),
+    ).toBeInTheDocument();
+    expect(deleted).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+
+    cleanup();
+    window.history.replaceState({}, "", `/?episode=${id}`);
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "Episode not found" }),
+    ).toBeInTheDocument();
+  });
+
+  it("summarises the automated evidence review", async () => {
+    window.history.replaceState({}, "", `/?episode=${id}`);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        if (path === "/api/session")
+          return reply({ authenticated: true, authentication_required: false });
+        if (path === "/api/capabilities") return reply(caps);
+        if (path === `/api/jobs/${id}`) return reply(job);
+        if (path.endsWith("/transcript"))
+          return reply({
+            ...transcript,
+            provider: "groq",
+            model: "writer",
+            warnings: ["Speaking time is an estimate."],
+            grounding_checks: [
+              {
+                reviewer: "groq",
+                model: "independent-reviewer",
+                verdicts: [
+                  { sentence_id: "t0s0", verdict: "nonfactual", reason: "x" },
+                  { sentence_id: "t1s0", verdict: "supported", reason: "y" },
+                ],
+              },
+            ],
+          });
+        return reply({ items: [job], total: 1 });
+      }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: /Review notes/ }));
+    const panel = screen.getByRole("tabpanel", { name: "Review notes" });
+    expect(within(panel).getByText(/independent-reviewer/)).toBeInTheDocument();
+    expect(
+      within(panel).getByText("Speaking time is an estimate."),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByText("Supported by a source").nextSibling,
+    ).toHaveTextContent("1");
   });
 });
