@@ -108,10 +108,69 @@ const reply = (value: unknown, status = 200) =>
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   window.history.replaceState({}, "", "/");
 });
 
 describe("podcast workspace", () => {
+  it.each(["AbortError", "NotAllowedError"])(
+    "handles timestamp playback rejection %s without a misleading warning",
+    async (name) => {
+      const completed = {
+        ...job,
+        state: "completed",
+        task: "audio",
+        audio_config: {
+          provider: "gtts",
+          voices: { host: "us", guest_1: "co.uk" },
+        },
+        audio_stats: {
+          duration_seconds: 4.3,
+          bytes: 30000,
+          provider: "gtts",
+          turns: 2,
+        },
+      };
+      window.history.replaceState({}, "", `/?episode=${id}`);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (path: string) => {
+          if (path === "/api/session")
+            return reply({
+              authenticated: true,
+              authentication_required: false,
+            });
+          if (path === "/api/capabilities") return reply(caps);
+          if (path === "/api/jobs")
+            return reply({ items: [completed], total: 1 });
+          if (path.endsWith("/transcript")) return reply(transcript);
+          if (path.endsWith("/timeline"))
+            return reply({
+              cues: [
+                { index: 0, start_seconds: 0, end_seconds: 1 },
+                { index: 1, start_seconds: 1, end_seconds: 4.3 },
+              ],
+            });
+          return reply(completed);
+        }),
+      );
+      const play = vi
+        .spyOn(HTMLMediaElement.prototype, "play")
+        .mockRejectedValue(new DOMException("Controlled media action", name));
+      const { container } = render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "0:01" }));
+      await waitFor(() => expect(play).toHaveBeenCalled());
+      const warning = "Press play on the audio player to start listening.";
+      if (name === "AbortError")
+        expect(screen.queryByText(warning)).not.toBeInTheDocument();
+      else {
+        expect(await screen.findByText(warning)).toBeInTheDocument();
+        fireEvent.play(container.querySelector("audio")!);
+        expect(screen.queryByText(warning)).not.toBeInTheDocument();
+      }
+    },
+  );
+
   it("uploads a paper, reviews source evidence and queues audio only after acknowledgement", async () => {
     let current: Record<string, unknown> | null = null;
     const requests: { path: string; init?: RequestInit }[] = [];

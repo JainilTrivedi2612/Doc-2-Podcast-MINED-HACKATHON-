@@ -188,7 +188,7 @@ class GroundingCheck(Contract):
     dialogue_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     reviewer: Text
     model: Text
-    policy_version: Literal[1, 2] = 2
+    policy_version: Literal[1, 2, 3] = 3
     verdicts: list[SentenceVerdict] = Field(min_length=1)
 
 

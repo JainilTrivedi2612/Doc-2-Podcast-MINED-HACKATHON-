@@ -94,6 +94,9 @@ must satisfy speaker, citation, coverage and word-budget contracts. A different 
 every spoken sentence against the paper, with bounded corrections for unsupported claims.
 Numbers and percentages must match cited evidence. Cached review records bind to the exact
 transcript and source context; edits cannot reuse a stale review.
+The writer receives surrounding source passages, and review batches retain preceding dialogue
+to check which subject a pronoun refers to. Explicit release/date qualifications must survive
+paraphrasing; historically scoped measurements cannot silently become current statistics.
 
 Automatic review establishes additional checks, not a proof of scientific accuracy. Transcripts
 retain `review_status: needs_human_review`. The web API binds the user's audio approval to the

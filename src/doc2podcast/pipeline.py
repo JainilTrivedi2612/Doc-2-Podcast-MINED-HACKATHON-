@@ -22,16 +22,21 @@ from doc2podcast.errors import (
 )
 from doc2podcast.extraction import ExtractionLimits, extract_pdf
 from doc2podcast.grounding import (
+    BRIDGES,
     REVIEW_INSTRUCTIONS,
     attribute_source_voice,
     complete_from_evidence,
     dialogue_digest,
+    evidence_context,
     issues,
     materialize_review,
+    missing_subject_scope,
+    missing_time_scope,
     readable_evidence,
     remove_rejected_sentences,
     review_batches,
     review_payload,
+    sentences,
     source_spans,
     validate_review,
 )
@@ -55,7 +60,7 @@ from doc2podcast.rendering import markdown
 from doc2podcast.storage import RunStore
 
 Result = TypeVar("Result", bound=BaseModel)
-PIPELINE_VERSION = 8
+PIPELINE_VERSION = 9
 
 
 class CachedResponse(BaseModel):
@@ -500,21 +505,38 @@ class Pipeline:
         for index, (plan, budget) in enumerate(zip(outline.segments, budgets, strict=True)):
             allowed = set(plan.claim_ids)
             low, high = config.word_bounds(budget)
+            segment_context = evidence_context([claim_map[cid] for cid in plan.claim_ids], chunks)
 
             def validate(
-                dialogue: Dialogue, allowed=allowed, low=low, high=high, segment_index=index
+                dialogue: Dialogue,
+                allowed=allowed,
+                low=low,
+                high=high,
+                segment_index=index,
+                context=segment_context,
             ) -> None:
                 if {t.speaker_id for t in dialogue.turns} != {s.id for s in speakers}:
                     raise ContractError(
                         "Every configured speaker must participate; no unknown IDs."
                     )
+                scope_issues = []
                 for turn_index, turn in enumerate(dialogue.turns):
                     _ids(turn.claim_ids, allowed)
+                    for sentence in sentences(turn.text):
+                        if sentence in BRIDGES:
+                            continue
+                        scope_issue = missing_time_scope(
+                            sentence, [claim_map[cid].quote for cid in turn.claim_ids]
+                        ) or missing_subject_scope(sentence, turn.claim_ids, context)
+                        if scope_issue:
+                            scope_issues.append(f"Turn {turn_index}: {scope_issue}")
                     if not readable_evidence(turn.text):
                         raise ContractError(
                             f"Turn {turn_index}: use readable prose, with at least four words; "
                             "no isolated acknowledgements or flattened table/formula rows."
                         )
+                if scope_issues:
+                    raise ContractError("; ".join(dict.fromkeys(scope_issues))[:2400])
                 if {cid for t in dialogue.turns for cid in t.claim_ids} != allowed:
                     missing = sorted(allowed - {cid for t in dialogue.turns for cid in t.claim_ids})
                     raise ContractError(
@@ -542,6 +564,7 @@ class Pipeline:
                 "min_words": low,
                 "max_words": high,
                 "claims": [claim_map[cid].model_dump() for cid in plan.claim_ids],
+                "source_context": segment_context,
                 "previous_segment_ending": [t.model_dump() for t in result[-1].turns[-2:]]
                 if result
                 else [],
@@ -564,6 +587,15 @@ class Pipeline:
                 "Keep sentences short, with one factual assertion each. Every assertion must "
                 "be entailed by its cited source quote. Quote unfamiliar technical details "
                 "rather than explaining them using knowledge absent from the evidence. "
+                "Resolve subjects from source_context. Name the specific language or "
+                "algorithm when describing its properties or benchmark results; do not "
+                "use an ambiguous 'it' or attribute a component's results to the library. "
+                "Use explicit source nouns for pronoun subjects. Object pronouns are fine "
+                "when their referent is named in the sentence. Numeric results must name "
+                "the inline source "
+                "subsection subject supplied in source_context.claim_subjects. "
+                "Preserve every release/version, date and experimental qualification. "
+                "Report historical measurements as historical, never as current statistics. "
                 "Use only these exact neutral bridges for unsupported framing: "
                 "'What does the paper report?', 'Let's look at the reported findings.', "
                 "'What limitations do the authors state?', 'Let's continue with the source.', "
@@ -577,13 +609,20 @@ class Pipeline:
             )
             segment_claims = tuple(claim_map[cid] for cid in plan.claim_ids)
 
-            def prepare(value: Dialogue, selected=segment_claims, low=low, high=high) -> Dialogue:
+            def prepare(
+                value: Dialogue,
+                selected=segment_claims,
+                low=low,
+                high=high,
+                context=segment_context,
+            ) -> Dialogue:
                 return complete_from_evidence(
                     attribute_source_voice(value, selected),
                     selected,
                     [s.id for s in speakers],
                     low,
                     high,
+                    contexts=context,
                 )
 
             # JSON framing and spoken text scale with segment size, not paper size.
@@ -634,6 +673,8 @@ class Pipeline:
                 try:
                     repaired = prepare(remove_rejected_sentences(dialogue, review))
                     validate(repaired)
+                    if dialogue_digest(repaired) == dialogue_digest(dialogue):
+                        repaired = None
                 except (ContractError, ValidationError):
                     repaired = None
                 if repaired is not None:

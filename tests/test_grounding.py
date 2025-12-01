@@ -7,8 +7,11 @@ from doc2podcast.grounding import (
     attribute_source_voice,
     complete_from_evidence,
     dialogue_digest,
+    evidence_context,
     issues,
     materialize_review,
+    missing_subject_scope,
+    missing_time_scope,
     readable_evidence,
     review_batches,
     review_payload,
@@ -21,6 +24,7 @@ from doc2podcast.grounding import (
 from doc2podcast.models import (
     Claim,
     Dialogue,
+    EvidenceSpan,
     GroundingCheck,
     ReviewSelection,
     SentenceReview,
@@ -92,6 +96,178 @@ def test_complete_sentence_evidence_and_digest(example):
     changed.turns[1].text += " Sensors were perfectly accurate."
     with pytest.raises(ContractError, match="changed"):
         verify_checks([changed], claims, sources, [check])
+
+
+@pytest.mark.parametrize(
+    ("quote", "spoken", "scope"),
+    [
+        ("As of release 2.4, coverage was 47%.", "Coverage is 47%.", "2.4"),
+        ("In 2012, the solver ran 3 times faster.", "The solver ran 3 times faster.", "2012"),
+        ("During 2018, the library had 12 contributors.", "It had 12 contributors.", "2018"),
+    ],
+)
+def test_historical_scope_cannot_be_dropped_even_if_reviewer_accepts(quote, spoken, scope):
+    source = SourceChunk(id="source", section="Results", page=1, text=quote)
+    claim = Claim(id="claim", source_id=source.id, text=quote, quote=quote)
+    dialogue = Dialogue(
+        turns=[
+            Turn(speaker_id="host", text="What does the paper report?", claim_ids=[claim.id]),
+            Turn(speaker_id="guest_1", text=spoken, claim_ids=[claim.id]),
+        ]
+    )
+    packet = review_payload(dialogue, [claim], [source])
+    selection = ReviewSelection.model_validate(
+        {
+            "verdicts": [
+                {
+                    "sentence_id": "t0s0",
+                    "verdict": "nonfactual",
+                    "evidence_ids": [],
+                    "reason": "Permitted transition.",
+                },
+                {
+                    "sentence_id": "t1s0",
+                    "verdict": "supported",
+                    "evidence_ids": [claim.id],
+                    "reason": "Incorrectly accepted by critic.",
+                },
+            ]
+        }
+    )
+    review = materialize_review(selection, packet)
+    assert review.verdicts[1].verdict == "unsupported"
+    assert scope in review.verdicts[1].reason
+    review.verdicts[1].verdict = "supported"
+    review.verdicts[1].evidence = [EvidenceSpan(source_id=source.id, quote=quote)]
+    with pytest.raises(ContractError, match="qualification"):
+        validate_review(review, packet)
+
+
+def test_temporal_scope_allows_explicit_versions_and_ignores_reference_years():
+    assert (
+        missing_time_scope(
+            "Release v2.4 had 47% coverage.", ["As of release 2.4, coverage was 47%."]
+        )
+        is None
+    )
+    assert (
+        missing_time_scope(
+            "The solver ran 3 times faster in 2012.", ["In 2012, the solver ran 3 times faster."]
+        )
+        is None
+    )
+    assert (
+        missing_time_scope(
+            "The solver ran 3 times faster.", ["The solver ran 3 times faster (Example, 2012). "]
+        )
+        is None
+    )
+
+
+def test_review_batch_retains_spoken_antecedents_across_boundaries(example):
+    dialogue, claims, sources, _, _ = example
+    dialogue.turns.append(
+        Turn(speaker_id="host", text="It used less water in simulation.", claim_ids=[claims[0].id])
+    )
+    packets = review_batches(review_payload(dialogue, claims, sources), max_sentences=2)
+    assert len(packets) == 2
+    assert packets[1]["preceding_dialogue"] == [dialogue.turns[0].text, dialogue.turns[1].text]
+
+
+def test_inline_benchmark_subject_must_survive_sentence_selection():
+    quote = "Updating cached state gave a 2 times improvement over the baseline."
+    source = SourceChunk(
+        id="s",
+        section="Benchmarks",
+        page=1,
+        text="Solver A. " + quote + "\nSolver B. A different implementation was used.",
+    )
+    claim = Claim(id="c", source_id="s", text=quote, quote=quote)
+    contexts = evidence_context([claim], [source])
+    assert missing_subject_scope(quote, [claim.id], contexts) is not None
+    assert (
+        missing_subject_scope(
+            "Solver A gave a 2 times improvement over the baseline.", [claim.id], contexts
+        )
+        is None
+    )
+    assert (
+        missing_subject_scope(
+            "Solver B gave a 2 times improvement over the baseline.", [claim.id], contexts
+        )
+        is not None
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It has a consistent interface.",
+        "Thanks to its design, it is interactive.",
+        "They benchmarked the library.",
+    ],
+)
+def test_factual_pronouns_require_an_explicit_subject(text):
+    assert missing_subject_scope(text, [], []) is not None
+
+
+@pytest.mark.parametrize("unsafe", [False, True])
+def test_length_repair_preserves_benchmark_subject_and_skips_ambiguous_quotes(unsafe):
+    quote = (
+        "Thanks to its cached state, it is faster in the reported experiment."
+        if unsafe
+        else "Updating cached state gave a 2 times improvement over the baseline."
+    )
+    source = SourceChunk(id="s", section="Results", page=1, text="Solver A. " + quote)
+    claim = Claim(id="c", source_id="s", text=quote, quote=quote)
+    dialogue = Dialogue(
+        turns=[
+            Turn(
+                speaker_id="host",
+                text="Here is a careful summary of the tested system and source evidence.",
+                claim_ids=[claim.id],
+            ),
+            Turn(
+                speaker_id="guest_1",
+                text="More details follow from the reported experiment.",
+                claim_ids=[claim.id],
+            ),
+        ]
+    )
+    contexts = evidence_context([claim], [source])
+    repaired = complete_from_evidence(dialogue, [claim], ["host", "guest_1"], 30, 100, contexts)
+    if unsafe:
+        assert repaired == dialogue
+    else:
+        assert len(repaired.turns) == 3
+        assert "write about Solver A" in repaired.turns[-1].text
+        assert missing_subject_scope(repaired.turns[-1].text, [claim.id], contexts) is None
+
+
+def test_named_referent_can_be_followed_by_an_object_pronoun():
+    assert (
+        missing_subject_scope(
+            "The authors used the Delta dataset, describing it as compact.", [], []
+        )
+        is None
+    )
+
+
+def test_presenter_signoff_is_not_rewritten_as_an_author_claim(example):
+    dialogue, claims, *_ = example
+    dialogue.turns[-1].text = "That concludes our discussion of this paper."
+    assert attribute_source_voice(dialogue, claims).turns[-1].text == dialogue.turns[-1].text
+
+
+def test_contact_blocks_are_not_offered_as_narration_evidence():
+    source = SourceChunk(
+        id="contact",
+        section="Authors",
+        page=1,
+        text="Alice Example ALICE@EXAMPLE.ORG Bob Example BOB@EXAMPLE.ORG Example Lab.",
+    )
+    assert source_spans(source) == []
+    assert "ALICE@EXAMPLE.ORG" in source.text
 
 
 @pytest.mark.parametrize("variant", ["missing", "duplicate", "unknown"])

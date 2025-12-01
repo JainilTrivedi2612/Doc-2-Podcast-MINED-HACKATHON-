@@ -65,7 +65,7 @@ def audio_plan(transcript: Transcript, config: AudioConfig) -> dict:
     turns = [turn for segment in transcript.segments for turn in segment.turns]
     if any(not readable_evidence(turn.text) for turn in turns):
         raise ContractError("Dense table/formula fragments must be edited before audio planning.")
-    if any(check.policy_version != 2 for check in transcript.grounding_checks):
+    if any(check.policy_version != 3 for check in transcript.grounding_checks):
         raise ContractError("Regenerate this older transcript with the current grounding policy.")
     characters = sum(len(turn.text) for turn in turns)
     if characters > config.max_characters:

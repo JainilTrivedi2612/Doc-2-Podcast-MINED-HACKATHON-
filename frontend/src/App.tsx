@@ -1033,6 +1033,7 @@ function Episode({
             ref={audio}
             controls
             preload="metadata"
+            onPlay={() => setError("")}
             src={artifactURL(job.id, "audio")}
             onTimeUpdate={(event) => {
               const current = event.currentTarget.currentTime;
@@ -1142,11 +1143,16 @@ function Episode({
                                           cue.start_seconds;
                                         audio.current
                                           .play()
-                                          .catch(() =>
+                                          .catch((error: unknown) => {
+                                            if (
+                                              error instanceof DOMException &&
+                                              error.name === "AbortError"
+                                            )
+                                              return;
                                             setError(
                                               "Press play on the audio player to start listening.",
-                                            ),
-                                          );
+                                            );
+                                          });
                                       }
                                     }}
                                   >

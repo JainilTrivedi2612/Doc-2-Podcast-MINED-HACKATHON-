@@ -59,7 +59,12 @@ def source_spans(chunk: SourceChunk) -> list[dict]:
             if len(text) >= 12:
                 spans.append({"id": f"{chunk.id}_s{len(spans)}", "text": text})
             sentence = sentence[end:].strip()
-    return [span for span in spans if readable_evidence(span["text"])]
+    return [
+        span
+        for span in spans
+        if readable_evidence(span["text"])
+        and not re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", span["text"])
+    ]
 
 
 def readable_evidence(text: str) -> bool:
@@ -88,8 +93,10 @@ def attribute_source_voice(dialogue: Dialogue, claims: list[Claim]) -> Dialogue:
         parts = []
         for sentence in sentences(turn.text):
             first_person = re.search(r"\b(?:we|our|us|I|my)\b", sentence, re.IGNORECASE)
-            disclosure = sentence.startswith("We are synthetic presenters")
-            attributed = sentence.startswith(("The authors write:", "The paper states:"))
+            disclosure = sentence in BRIDGES or sentence.startswith("We are synthetic presenters")
+            attributed = sentence.startswith(
+                ("The authors write:", "The authors write about ", "The paper states:")
+            )
             if first_person and not disclosure and not attributed:
                 if any(
                     normalize(sentence) in normalize(by_id[cid].quote)
@@ -126,7 +133,12 @@ def units(dialogue: Dialogue) -> list[dict]:
 
 
 def complete_from_evidence(
-    dialogue: Dialogue, claims: list[Claim], speaker_ids: list[str], low: int, high: int
+    dialogue: Dialogue,
+    claims: list[Claim],
+    speaker_ids: list[str],
+    low: int,
+    high: int,
+    contexts: list[dict] | None = None,
 ) -> Dialogue:
     """Repair modest length shortfalls with bounded, explicitly attributed source quotations.
 
@@ -152,10 +164,22 @@ def complete_from_evidence(
         )
     )
     added = 0
+    contexts = contexts or []
+    subjects = {
+        key: value
+        for context in contexts
+        for key, value in context.get("claim_subjects", {}).items()
+    }
     for claim in candidates:
         if len(result.turns) >= 60:
             break
-        text = f"The authors write: “{normalize(claim.quote)}”"
+        subject = subjects.get(claim.id)
+        attribution = f"The authors write about {subject}" if subject else "The authors write"
+        text = f"{attribution}: “{normalize(claim.quote)}”"
+        if missing_time_scope(text, [claim.quote]) or missing_subject_scope(
+            text, [claim.id], contexts
+        ):
+            continue
         if words + count_words(text) > high:
             continue
         speaker = min(
@@ -181,9 +205,11 @@ def numeric_tokens(text: str) -> set[str]:
     }
 
 
-def review_payload(dialogue: Dialogue, claims: list[Claim], chunks: list[SourceChunk]) -> dict:
+def evidence_context(claims: list[Claim], chunks: list[SourceChunk]) -> list[dict]:
+    """Supply source antecedents and qualifications to both writer and reviewer."""
     by_source = {source.id: source for source in chunks}
     contexts = {}
+    subjects = {}
     for claim in claims:
         source = by_source[claim.source_id]
         text, quote = normalize(source.text), normalize(claim.quote)
@@ -193,15 +219,99 @@ def review_payload(dialogue: Dialogue, claims: list[Claim], chunks: list[SourceC
         # Include surrounding qualifications, not just the selected positive result.
         context = text[max(0, start - 350) : start + len(quote) + 350]
         contexts.setdefault(source.id, []).append(context)
+        # Inline PDF subsection labels such as "Solver A. ..." scope subsequent
+        # benchmark sentences until the next label. Preserve these when indexing
+        # individual source sentences, which otherwise lose the named subject.
+        labels = []
+        for match in re.finditer(
+            r"(?:^|\n)([A-Za-z][A-Za-z0-9 -]{0,35})\.\s+(?=[A-Z])", source.text
+        ):
+            label = match[1].strip()
+            words = label.split()
+            if len(words) > 3 or not all(
+                word[0].isupper() or any(c.isupper() for c in word[1:]) or "-" in word
+                for word in words
+            ):
+                continue
+            if label.casefold() in {
+                "abstract",
+                "introduction",
+                "methods",
+                "results",
+                "discussion",
+                "conclusion",
+                "limitations",
+                "references",
+                "however",
+                "moreover",
+                "therefore",
+                "finally",
+                "alternatively",
+            }:
+                continue
+            offset = len(normalize(source.text[: match.start(1)]))
+            if offset <= start:
+                labels.append(label)
+        if labels:
+            subjects[claim.id] = labels[-1]
+    return [
+        {
+            "source_id": key,
+            "page": by_source[key].page,
+            "excerpts": list(dict.fromkeys(value)),
+            "claim_subjects": {
+                claim.id: subjects[claim.id]
+                for claim in claims
+                if claim.source_id == key and claim.id in subjects
+            },
+        }
+        for key, value in contexts.items()
+    ]
+
+
+def review_payload(dialogue: Dialogue, claims: list[Claim], chunks: list[SourceChunk]) -> dict:
     return {
         "sentences": units(dialogue),
         "claims": [c.model_dump() for c in claims],
-        "source_context": [
-            {"source_id": key, "page": by_source[key].page, "excerpts": list(dict.fromkeys(value))}
-            for key, value in contexts.items()
-        ],
+        "source_context": evidence_context(claims, chunks),
         "permitted_nonfactual_sentences": sorted(BRIDGES),
     }
+
+
+def missing_time_scope(text: str, quotes: list[str]) -> str | None:
+    """Prevent explicit release/date scope being lost from a supported quotation."""
+    source = " ".join(quotes)
+    versions = re.findall(r"\b(?:release|version)\s+v?(\d+(?:\.\d+)*)\b", source, re.I)
+    years = re.findall(r"\b(?:as of|in|during)\s+((?:19|20)\d{2})\b", source, re.I)
+    spoken = numeric_tokens(re.sub(r"\bv(?=\d)", "", text, flags=re.I))
+    missing = [value for value in [*versions, *years] if value not in spoken]
+    if missing:
+        return "Preserve the evidence's release/date qualification: " + ", ".join(
+            dict.fromkeys(missing)
+        )
+    return None
+
+
+def missing_subject_scope(text: str, claim_ids: list[str], contexts: list[dict]) -> str | None:
+    if re.search(
+        r"(?:^|[,;:]\s*)(?:it|they)\b|"
+        r"\b(?:it|they)\s+(?:is|are|was|were|has|have|had|can|could|will|would|"
+        r"may|might|must|should|does|do|did)\b",
+        text,
+        re.I,
+    ):
+        return "Name the source subject explicitly instead of using 'it' or 'they'."
+    if numeric_tokens(text):
+        subjects = {
+            key: value
+            for context in contexts
+            for key, value in context.get("claim_subjects", {}).items()
+        }
+        for claim_id in claim_ids:
+            label = subjects.get(claim_id)
+            if label and not re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text, re.I):
+                return "Name the source subsection subject for this numeric result: " + label
+    return None
 
 
 def materialize_review(selection: ReviewSelection, payload: dict) -> SentenceReview:
@@ -220,15 +330,26 @@ def materialize_review(selection: ReviewSelection, payload: dict) -> SentenceRev
                 f"Sentence {item.sentence_id}: select distinct evidence IDs "
                 "only from its cited claim_ids."
             )
+        evidence = [
+            {"source_id": claims[cid]["source_id"], "quote": claims[cid]["quote"]}
+            for cid in item.evidence_ids
+        ]
+        scope_issue = (
+            (
+                missing_time_scope(sentence["text"], [span["quote"] for span in evidence])
+                or missing_subject_scope(
+                    sentence["text"], item.evidence_ids, payload["source_context"]
+                )
+            )
+            if item.verdict == "supported"
+            else None
+        )
         verdicts.append(
             {
                 "sentence_id": item.sentence_id,
-                "verdict": item.verdict,
-                "reason": item.reason,
-                "evidence": [
-                    {"source_id": claims[cid]["source_id"], "quote": claims[cid]["quote"]}
-                    for cid in item.evidence_ids
-                ],
+                "verdict": "unsupported" if scope_issue else item.verdict,
+                "reason": scope_issue or item.reason,
+                "evidence": [] if scope_issue else evidence,
             }
         )
     result = SentenceReview.model_validate({"verdicts": verdicts})
@@ -264,17 +385,34 @@ def validate_review(review: SentenceReview, payload: dict) -> None:
             evidence_numbers = numeric_tokens(" ".join(e.quote for e in item.evidence))
             if not numeric_tokens(sentence["text"]) <= evidence_numbers:
                 raise ContractError("A spoken number or percentage is absent from its evidence.")
+            scope_issue = missing_time_scope(sentence["text"], [e.quote for e in item.evidence])
+            if scope_issue:
+                raise ContractError(scope_issue)
+            subject_issue = missing_subject_scope(
+                sentence["text"], sentence["claim_ids"], payload["source_context"]
+            )
+            if subject_issue:
+                raise ContractError(subject_issue)
 
 
 def review_batches(payload: dict, max_sentences: int = 6, max_bytes: int = 14000) -> list[dict]:
     """Bound reviewer input without dropping qualifications or unreviewed sentences."""
     claims = {claim["id"]: claim for claim in payload["claims"]}
+    positions = {unit["sentence_id"]: index for index, unit in enumerate(payload["sentences"])}
 
     def project(selected):
         ids = {cid for unit in selected for cid in unit["claim_ids"]}
         sources = {claims[cid]["source_id"] for cid in ids}
         return {
             **payload,
+            "preceding_dialogue": [
+                unit["text"]
+                for unit in payload["sentences"][
+                    max(0, positions[selected[0]["sentence_id"]] - 2) : positions[
+                        selected[0]["sentence_id"]
+                    ]
+                ]
+            ],
             "sentences": selected,
             "claims": [claim for claim in payload["claims"] if claim["id"] in ids],
             "source_context": [
@@ -353,6 +491,16 @@ REVIEW_INSTRUCTIONS = (
     "A generally true or plausible statement is still unsupported when this paper does not "
     "state it. Do not fill gaps with world knowledge. Preserve simulation versus observation, "
     "correlation versus causation, proposed versus proven, and experiment-specific scope. "
+    "Preserve release/version and date qualifications: historical measurements must not "
+    "be presented as current facts. Resolve pronouns using the spoken context, including "
+    "preceding_dialogue, and compare the resolved subject to ORIGINAL source_context. "
+    "A quote about a language or one algorithm does not support attributing its properties "
+    "or benchmark numbers to the entire library. Mark unsupported if an antecedent shifts "
+    "or the subject of a result is not explicit enough to establish its scope. "
+    "Require an explicit noun for pronoun subjects. Object pronouns are acceptable when "
+    "the sentence names their referent. Numeric results must name their source subsection "
+    "label from claim_subjects. "
+    "Preceding dialogue is only context for interpreting the sentence, never additional evidence. "
     "Inspect every clause even if another clause is supported. Questions with invented "
     "premises are unsupported. Mark uncertain when support is ambiguous; this blocks export. "
     "Nonfactual is allowed ONLY for the enumerated neutral bridge sentences, with no evidence. "

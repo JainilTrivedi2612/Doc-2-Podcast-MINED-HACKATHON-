@@ -80,6 +80,15 @@ and nearby qualifications. Review batches contain at most six sentences and a by
 Supported verdicts require matching evidence IDs; digit and percentage tokens must appear in
 their evidence. Only enumerated neutral transitions can be marked nonfactual. Interpretation,
 units, spelled-out numbers and causal meaning also depend on semantic review.
+Both writer and reviewer receive surrounding source excerpts to resolve source antecedents.
+Review batches include preceding spoken sentences so a pronoun cannot silently change the
+subject of an algorithm-specific benchmark. Pronoun subjects require an explicit source noun;
+object pronouns remain valid when their referent is named. Inline PDF subsection labels also scope numeric
+claims: a benchmark must name the associated component rather than imply a library-wide result.
+Explicit numeric release/date qualifications are
+checked locally: an otherwise supported verdict that drops them becomes revision feedback.
+The same check rejects stale accepted reports during artifact validation. Grounding policy 3
+is required for audio; older reports must be regenerated.
 
 Unsupported/uncertain sentences are removed when contracts still hold; otherwise feedback
 triggers bounded revisions. Small gaps can use up to three explicitly attributed source quotes,
