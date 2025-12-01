@@ -13,7 +13,13 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from doc2podcast.errors import ContractError, InputError, PipelineError, ResponseError
+from doc2podcast.errors import (
+    CancelledError,
+    ContractError,
+    InputError,
+    PipelineError,
+    ResponseError,
+)
 from doc2podcast.extraction import ExtractionLimits, extract_pdf
 from doc2podcast.grounding import (
     REVIEW_INSTRUCTIONS,
@@ -70,7 +76,9 @@ class Pipeline:
         progress: Callable[[str], None] | None = None,
         reviewer: Provider | None = None,
         cache_directory: Path | None = None,
+        cancel_check: Callable[[], None] | None = None,
     ):
+        self.cancel_check = cancel_check or (lambda: None)
         self.provider = provider
         self.limits = limits or ExtractionLimits()
         self.progress = progress or (lambda stage: None)
@@ -90,6 +98,7 @@ class Pipeline:
         provider: Provider | None = None,
         prepare: Callable[[Result], Result] | None = None,
     ) -> Result:
+        self.cancel_check()
         active_provider = provider or self.provider
         identity = {
             "schema": schema.model_json_schema(),
@@ -123,6 +132,9 @@ class Pipeline:
         for attempt in range(2):
             result = None
             try:
+                self.cancel_check()
+                if purpose == "review":
+                    self.progress("reviewing")
                 result = active_provider.generate(
                     schema, purpose, retry_payload, instructions + feedback, max_tokens
                 )
@@ -296,6 +308,10 @@ class Pipeline:
                 )
                 stage("completed")
                 return transcript
+            except CancelledError:
+                manifest["error"] = "Cancelled at a generation checkpoint."
+                stage("cancelled")
+                raise
             except KeyboardInterrupt:
                 manifest["error"] = "Interrupted. Re-run the same command with --resume."
                 stage("interrupted")

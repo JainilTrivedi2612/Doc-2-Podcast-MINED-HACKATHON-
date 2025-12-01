@@ -12,3 +12,9 @@ __pycache__
 .ruff_cache
 .coverage*
 dist
+node_modules
+frontend/node_modules
+frontend/test-results
+frontend/playwright-report
+src/doc2podcast/static
+Virtual-Psychiatrist-Mental-Health-Assistant-

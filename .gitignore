@@ -22,3 +22,9 @@ dist/
 /docs/PROJECT_AUDIT.md
 /docs/RESUME_DESCRIPTION.md
 /docs/VALIDATION.md
+
+node_modules/
+src/doc2podcast/static/
+playwright-report/
+test-results/
+*.tsbuildinfo

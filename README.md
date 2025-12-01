@@ -1,181 +1,178 @@
 # Doc to Podcast
 
-A Python application that converts research PDFs into customizable, source-linked,
-multi-speaker podcast transcripts. Developed from the MINeD Hackathon 2025 runner-up project.
+Turn research PDFs into source-linked, multi-speaker podcast episodes. Built from the
+MINeD Hackathon 2025 runner-up project, the application includes a React studio, a persistent
+job API, evidence-reviewed transcript generation and resumable gTTS/ElevenLabs audio.
 
-The application provides PDF extraction, transcript generation, evidence review and speech
-provider configuration through a command-line interface. Original hackathon scripts are
-preserved in [legacy/colab](legacy/colab/). The maintained package runs independently of Colab.
+## The studio
 
-## Quick start
+- Upload a paper and choose the host, up to four guests, tone, audience, conversation style
+  and episode length.
+- Follow generation progress in a persistent episode library. Cancel work or resume an
+  interrupted job without losing validated checkpoints.
+- Read the transcript alongside its cited source passages and page references. An independent
+  model reviews spoken sentences; the studio asks you to review the transcript before audio.
+- Assign an explicit voice to each speaker using gTTS accents or ElevenLabs voice IDs.
+- Play the assembled MP3, follow its timed transcript, and download audio, WebVTT captions,
+  the measured timeline, Markdown, JSON or the original PDF.
 
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
-The local default is Python 3.12. Extraction/tests need no API key, GPU or FFmpeg.
+The responsive interface is served by the Python application, with no separate production
+frontend server. Original notebook-era scripts are preserved in [legacy/colab](legacy/colab/).
+
+## Run locally
+
+Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/getting-started/installation/),
+Node.js 22.12+ and FFmpeg/ffprobe on `PATH` (including the `libmp3lame` encoder).
 
 ```bash
-uv sync --locked
-uv run --no-sync doc2podcast --help
-uv run --no-sync doc2podcast extract examples/sample-paper.pdf \
-  --output runs/extraction/paper.json
+uv sync --locked --all-extras
+npm --prefix frontend ci
+npm --prefix frontend run build
+# For a new checkout; keep an existing .env file if already configured.
+cp -n .env.example .env
 ```
 
-The included PDF is original, explicitly fictional test material. Recreate it with
-`uv run --no-sync python examples/make_sample.py`. Original hackathon text examples are in
-[examples/hackathon](examples/hackathon/), separate from the synthetic testing fixture.
-
-## Live generation
-
-Copy `.env.example` to `.env` and set `GROQ_API_KEY` locally. List account-visible models,
-then set `GROQ_MODEL` for generation and a different `GROQ_REVIEW_MODEL` for independent
-review. Select accessible text model IDs; no model/provider fallback silently changes them.
+Set `GROQ_API_KEY`, `GROQ_MODEL` and a different `GROQ_REVIEW_MODEL` in your local `.env`.
+Use `uv run --no-sync doc2podcast models` to list models available to your account. A Groq
+LLaMA model can be selected by its model ID. ElevenLabs additionally requires
+`ELEVENLABS_API_KEY`; gTTS needs no API key. Provider/model selection is explicit.
 
 ```bash
-cp .env.example .env
-# Edit .env locally to set GROQ_API_KEY before listing models.
-uv run --no-sync doc2podcast models
-# Set GROQ_MODEL and a different GROQ_REVIEW_MODEL before generation.
-uv run --no-sync doc2podcast generate examples/sample-paper.pdf \
-  --config examples/episode.json --words 600 --run-dir runs/first-episode
-uv run --no-sync doc2podcast inspect runs/first-episode
-uv run --no-sync doc2podcast validate runs/first-episode/transcript.json
+uv run --no-sync doc2podcast doctor
+uv run --no-sync doc2podcast serve
 ```
 
-Generation transmits extracted paper text to Groq and uses API quota. Process environment
-values override `.env` and are never mutated. To load another dotenv file, put the global
-option before the command: `doc2podcast --env-file /path/to/local.env models`.
+Open [localhost:8000](http://localhost:8000). The loopback-only server opens your local
+workspace directly. For network access, set a random `DOC2PODCAST_WEB_TOKEN` of at least
+24 characters and serve through HTTPS; the browser uses a signed, HttpOnly session cookie.
+See [deployment](docs/DEPLOYMENT.md) for Docker, storage, authentication and recovery.
 
-The model selects IDs from indexed PDF passages; the application copies their exact text
-into claims. It cannot manufacture a source quotation or inflate a free-text summary.
-A separate model reviews every spoken sentence against original source context. Reviews
-must cover every sentence, provide matching source evidence, and preserve numbers and
-percentages. Unsupported/uncertain sentences require revision or block export. JSON mode
-alone enforces none of these contracts. See [system design](docs/ARCHITECTURE.md) for the review process.
+Generation sends extracted research text to Groq; synthesis sends spoken turns to the chosen
+speech provider. These operations use the relevant service's quota. Keys remain on the server
+and are excluded from job records. Process environment values override `.env`.
 
-## Configure and resume
+## Command-line workflow
+
+The CLI and web worker use the same generation and audio pipelines.
 
 ```bash
+uv run --no-sync doc2podcast extract paper.pdf --output runs/extraction/paper.json
 uv run --no-sync doc2podcast init-config --output episode.json
 uv run --no-sync doc2podcast generate paper.pdf --config episode.json \
   --host Alex --guest Sam --guest Riley --minutes 8 --run-dir runs/my-episode
-# After interruption/outage, repeat the same options with --resume:
-uv run --no-sync doc2podcast generate paper.pdf --config episode.json \
-  --host Alex --guest Sam --guest Riley --minutes 8 --run-dir runs/my-episode --resume
-```
+uv run --no-sync doc2podcast inspect runs/my-episode
+uv run --no-sync doc2podcast validate runs/my-episode/transcript.json
 
-Configure one host, 1-4 guests, ten tones, four audiences, four styles and 200-12,000 target
-words. `--words` and `--minutes` are mutually exclusive. Minutes convert to words using
-`words_per_minute` (default 145). Estimated duration is not measured audio. Default word
-tolerance is ±20%, enforced for every segment and the full transcript. Segment targets
-follow quoted evidence volume, sum to the episode target and cap at 450 words. Invalid generation
-gets one correction attempt before failure; evidence review allows two revisions per segment.
-Modestly short drafts may receive up to three explicitly attributed, not-already-quoted
-source passages before independent review. Empty drafts are not padded, and length bounds
-remain enforced. This avoids inventing background to satisfy a word target.
-
-Resume reuses validated checkpoints only when the source bytes/filename, episode config,
-provider/model, extraction limits and pipeline version match. Changed inputs need a new
-run directory. Timeout, retry and request budgets can change on resume. A file lock prevents
-simultaneous writers. Completed runs can be inspected/validated without credentials;
-the generation command requires provider configuration even when resuming.
-
-## Outputs and layout
-
-```text
-src/doc2podcast/
-├── models.py            # source, episode, claim and transcript contracts
-├── extraction.py        # bounded PDF parsing with page/section provenance
-├── providers.py         # provider protocol and Groq transport
-├── pipeline.py          # summary, selection, outline and dialogue orchestration
-├── storage.py           # atomic artifacts, checkpoints and run locking
-├── rendering.py         # readable transcript export
-├── config.py            # explicit environment/dotenv loading
-├── errors.py            # safe application errors
-├── grounding.py         # indexed evidence, sentence coverage, numeric and review checks
-├── audio_config.py      # explicit voice mapping and offline configuration planning
-├── speech.py            # gTTS and ElevenLabs adapters; no import-time provider calls
-└── cli.py               # installed command-line application
-tests/                   # real PDFs, controlled generation and mocked HTTP transport
-examples/                # sample PDF, config and historical examples
-legacy/colab/            # unchanged original scripts, not active application code
-docs/                    # system design and original hackathon brief
-.github/workflows/ci.yml # lint, tests, coverage and package build
-```
-
-Each run contains `manifest.json` (state/usage), `paper.json` (page-linked chunks),
-`claims.json` (claims/evidence), `outline.json`, `checkpoints/`, canonical `transcript.json`
-and readable `transcript.md`. Consumers should require `manifest.status == completed`.
-Run output and `.env` are gitignored; credentials/raw provider errors are not saved.
-Generation completion is separate from factual approval: transcripts explicitly carry
-`review_status: needs_human_review`, even when automatic evidence review passes.
-Review reports bind to the exact dialogue digest. Cached responses also bind to source
-context, schema, instructions, model, reasoning options and token cap. Edits cannot silently
-reuse an earlier report. Legacy transcripts remain readable but fail the new audio gate.
-The CLI's local request cache is `runs/request-cache`; use `--cache-dir` to change it or
-`--no-cache` to disable shared reuse. Source selections are revalidated after a hit, and
-prepared dialogue cache entries also include the preparation policy version.
-Dense table/formula fragments are excluded from narration candidates, without deleting
-them from the extracted paper. This is a conservative heuristic, not table interpretation.
-
-## Audio configuration (no live speech required)
-
-Both provider adapters and their configuration are built. The CLI below only writes and
-validates configuration: it does not call gTTS/ElevenLabs or generate an MP3.
-
-```bash
+# Review the transcript, then configure and synthesize its speakers.
 uv run --no-sync doc2podcast init-audio-config --provider gtts \
   --transcript runs/my-episode/transcript.json --output speech.json
 uv run --no-sync doc2podcast audio-plan runs/my-episode/transcript.json --config speech.json
+uv run --no-sync doc2podcast audio runs/my-episode/transcript.json \
+  --config speech.json --run-dir runs/my-audio
+uv run --no-sync doc2podcast validate-audio runs/my-audio
 ```
 
-Use `--provider elevenlabs` to write its template, then replace the distinct per-speaker
-voice placeholders and set `ELEVENLABS_API_KEY` locally when synthesis is later enabled.
-The templates are [gTTS](examples/audio-gtts.json) and
-[ElevenLabs](examples/audio-elevenlabs.json). gTTS maps explicit accent domains; those
-settings do not guarantee unique voice identities. An audio plan rejects missing/stale
-grounding, same-model review, mismatched speakers and excessive character budgets.
+Use `--provider elevenlabs` for its voice template, then replace the per-speaker placeholders
+with distinct voice IDs. gTTS assigns English accent domains; accents do not guarantee distinct
+voice identities. Example configurations: [gTTS](examples/audio-gtts.json),
+[ElevenLabs](examples/audio-elevenlabs.json), [episode](examples/episode.json).
 
-`uv sync --extra audio` installs optional gTTS dependencies. Adapter tests use fixtures and
-mocked transport only. Live speech quality and MP3 assembly are not verified or provided
-by these configuration commands; they remain the next audio implementation step.
+Append `--resume` to the same `generate` or `audio` command after an outage. Resume validates
+source/configuration digests and completed artifacts before reuse. Changed inputs require a
+new run directory. `generate --audio-config speech.json` also chains transcript generation and
+synthesis in one invocation. To use another environment file, place `--env-file /path/to/.env`
+before the command. Extraction and completed artifact validation need no provider credentials.
 
-Read [system design](docs/ARCHITECTURE.md) for pipeline contracts, storage and application architecture.
+The original, explicitly fictional fixture [sample-paper.pdf](examples/sample-paper.pdf) is
+included for local extraction; historical hackathon examples are in [examples/hackathon](examples/hackathon/).
 
-## Test and build
+## How grounding and audio work
+
+The pipeline indexes readable PDF passages with page references. Models select existing
+source IDs, and the application copies the exact source text into claims. Outlines and dialogue
+must satisfy speaker, citation, coverage and word-budget contracts. A different model reviews
+every spoken sentence against the paper, with bounded corrections for unsupported claims.
+Numbers and percentages must match cited evidence. Cached review records bind to the exact
+transcript and source context; edits cannot reuse a stale review.
+
+Automatic review establishes additional checks, not a proof of scientific accuracy. Transcripts
+retain `review_status: needs_human_review`. The web API binds the user's audio approval to the
+current transcript and voice configuration rather than trusting approval metadata in an upload.
+
+Audio uses structured turns, not parsed Markdown. Every speech clip has a request-bound
+checkpoint, checksum and byte/duration budget. FFmpeg decodes clips to a consistent mono PCM
+format, adds configured pauses, and encodes a single MP3. Caption and transcript timestamps
+come from decoded sample counts. Completed audio is validated against its transcript,
+configuration, captions, hashes, measured duration and codec before export or reuse.
+
+## Structure
+
+```text
+frontend/                  React, TypeScript, Vite; component and browser checks
+src/doc2podcast/
+  web.py, web_settings.py   authenticated API, bounded uploads, bundled client
+  jobs.py                  SQLite job state and background execution
+  extraction.py            bounded, page-linked PDF parsing
+  models.py, grounding.py   transcript contracts and evidence review
+  pipeline.py, providers.py transcript generation and Groq transport
+  audio_config.py           provider, voices and synthesis/resource budgets
+  audio.py, audio_models.py resumable clips, assembly and timed exports
+  speech.py, media.py       gTTS/ElevenLabs transport and bounded FFmpeg processes
+  storage.py, rendering.py  atomic checkpoints and Markdown
+  cli.py                   installed command-line entry point
+  static/                  generated frontend assets, bundled during packaging
+tests/                     parser, provider, job API and real codec checks
+examples/                  configurations and sample material
+legacy/colab/              original scripts, outside the maintained application
+docs/                      architecture and deployment
+```
+
+Transcript runs contain the extracted paper, evidence claims, outline, checkpoints, JSON and
+Markdown. Audio runs contain voice configuration, per-turn checkpoints/clips, `episode.mp3`,
+`episode.vtt` and `episode.json`. `manifest.status == completed` marks a finished pipeline run.
+The web workspace stores its SQLite database and these artifacts under `DOC2PODCAST_DATA_DIR`
+(default `runs/web`). Generated data, credentials and local evaluation reports are gitignored.
+
+Read the [architecture](docs/ARCHITECTURE.md) for state transitions and trust boundaries.
+
+## Development and checks
 
 ```bash
-uv sync --locked
+uv sync --locked --all-extras
 uv run --no-sync ruff check src tests scripts examples/make_sample.py
 uv run --no-sync ruff format --check src tests scripts examples/make_sample.py
-uv run --no-sync pytest --cov=doc2podcast --cov-report=term-missing --cov-fail-under=85
+uv run --no-sync pytest --cov=doc2podcast --cov-fail-under=85
+npm --prefix frontend ci
+npm --prefix frontend run format:check
+npm --prefix frontend test
+npm --prefix frontend run build
+# Install the browser once, then run the desktop and mobile scenarios.
+cd frontend
+npx playwright install chromium
+npm run test:e2e
+cd ..
 uv build
 ```
 
-Tests use controlled fixtures and mocked HTTP transport to verify extraction, orchestration,
-provider contracts and recovery without external API calls. Generated outputs, evaluation
-reports and local development notes belong in the gitignored `runs/` directory.
+For frontend development, run the Python server on port 8000 and `npm --prefix frontend run dev`.
+The development proxy forwards API requests to the backend; production serves the built client
+from the installed package. Build the frontend before `uv build` so wheels contain its assets.
 
-```bash
-docker build -t doc2podcast .
-docker run --rm --env-file .env -v "$PWD:/data" doc2podcast \
-  generate examples/sample-paper.pdf --config examples/episode.json \
-  --words 600 --run-dir runs/container-episode
-```
+Tests use controlled generation/HTTP fixtures and locally generated media to check contracts,
+recovery, MP3 assembly and playback delivery without making provider requests. CI checks
+Python 3.11–3.13, the browser interface and release packaging.
 
-The container is a CLI, not a web server. It runs as UID 10001; Linux bind-mounted output
-must be writable by that user.
+## Scope
 
-## Limits
+This is a single authenticated workspace with one background worker and a local SQLite/artifact
+store. One server process owns each data directory. It is suitable for a personal installation;
+separate accounts, tenant isolation and distributed workers require a different deployment model.
 
-- One English text-based PDF: 20 MiB, 100 pages, 300,000 extracted characters and 80 chunks
-  of at most 5,000 characters. Library callers can provide explicit `ExtractionLimits`.
-- Scanned/image-only research pages require OCR and are rejected. Blank pages are skipped
-  with warnings. Ordinary two-column layouts use a heuristic; tables/equations need review.
-- References and all subsequent material are excluded, including appendices after references.
-- Evidence quotes must match source text and turns must cite known claims. This proves
-  traceability, not factual entailment. Automated evidence review is an additional guard,
-  not a proof of accuracy. Human transcript review remains necessary.
-- Request/input-byte/output-token/retry caps bound work, not currency spend. Model-specific
-  context limits may still reject requests. Live output quality, latency and cost require
-  an authenticated test; passing offline tests alone cannot establish them.
-- Audio configuration/adapters are implemented; live synthesis and audio assembly remain
-  future work alongside OCR, multiple papers, translation, a job API and the frontend.
+Input is one English, text-based research PDF: at most 20 MiB, 100 pages, 300,000 extracted
+characters and 80 chunks. Scanned pages require OCR and fail explicitly. Reading order is
+heuristic; dense tables/formulas need careful source review. References and material after the
+references boundary are excluded. Episode word targets range from 200 to 12,000, with default
+±20% tolerance. Estimated length in the creation form differs from the measured audio duration.
+
+Request, retry, character, byte, duration and queue limits bound work. They are not currency
+spending limits or guarantees about a provider's availability, content quality or context window.
