@@ -128,7 +128,7 @@ export default function App() {
         <Brand />
         <p role="status" className="gate-status">
           {error ? error : <span className="spinner" />}
-          {!error && "Opening your workspace…"}
+          {!error && "Loading…"}
         </p>
         {error && (
           <button
@@ -202,13 +202,13 @@ export default function App() {
             {job ? (
               <>
                 <button className="crumb-link" onClick={() => select(null)}>
-                  Studio
+                  Episodes
                 </button>
                 <span aria-hidden="true">/</span>
                 <strong>{job.title}</strong>
               </>
             ) : (
-              <strong>Studio</strong>
+              <strong>New episode</strong>
             )}
           </span>
           {caps && <ServiceStatus caps={caps} />}
@@ -255,10 +255,10 @@ export default function App() {
               <span className="empty-icon">
                 <Icon name="search" />
               </span>
-              <h2>This episode isn’t here anymore.</h2>
-              <p>It may have been deleted. Your other episodes are safe.</p>
+              <h2>Episode not found</h2>
+              <p>It may have been deleted.</p>
               <button className="primary-button" onClick={() => select(null)}>
-                Back to the studio
+                Back to new episode
                 <Icon name="arrow" />
               </button>
             </section>
@@ -282,10 +282,6 @@ export default function App() {
             />
           )}
         </div>
-        <footer className="page-footer">
-          <span>Synthetic presenters. Real sources. Your review.</span>
-          <span>doc to podcast</span>
-        </footer>
       </main>
     </div>
   );
@@ -307,7 +303,7 @@ function ServiceStatus({ caps }: { caps: Capabilities }) {
         }
       >
         <i />
-        {caps.generation_ready ? "Writer ready" : "Writer not set up"}
+        {caps.generation_ready ? "Groq configured" : "Groq not configured"}
       </span>
       <span
         className={`status-chip ${voices.length ? "ok" : "warn"}`}
@@ -318,7 +314,7 @@ function ServiceStatus({ caps }: { caps: Capabilities }) {
         }
       >
         <i />
-        {voices.length ? `Voices: ${voices.join(" · ")}` : "No voices yet"}
+        {voices.length ? `TTS: ${voices.join(", ")}` : "No TTS configured"}
       </span>
     </div>
   );
@@ -361,9 +357,8 @@ function Login({ onSuccess }: { onSuccess: () => void }) {
         }}
       >
         <Brand />
-        <span className="eyebrow">Your private studio</span>
-        <h1>Welcome back.</h1>
-        <p>Enter your workspace access key to open your library.</p>
+        <h1>Sign in</h1>
+        <p>Enter the workspace access key set in DOC2PODCAST_WEB_TOKEN.</p>
         <label className="field">
           <span>Access key</span>
           <input

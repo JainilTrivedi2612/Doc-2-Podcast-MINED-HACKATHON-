@@ -83,8 +83,8 @@ const job = {
   config,
   title: "A research conversation",
   filename: "research.pdf",
-  created_at: "2026-12-14T10:00:00Z",
-  updated_at: "2026-12-14T10:00:00Z",
+  created_at: "2025-12-01T14:00:00Z",
+  updated_at: "2025-12-01T14:00:00Z",
   state: "ready",
   stage: "Transcript ready for review",
   task: "transcript",
@@ -156,7 +156,7 @@ describe("podcast workspace", () => {
       );
       const play = vi
         .spyOn(HTMLMediaElement.prototype, "play")
-        .mockRejectedValue(new DOMException("Controlled media action", name));
+        .mockRejectedValue(new DOMException("Simulated playback error", name));
       const { container } = render(<App />);
       fireEvent.click(
         await screen.findByRole("button", { name: "Play from 0:01" }),
@@ -219,7 +219,7 @@ describe("podcast workspace", () => {
     render(<App />);
     expect(
       await screen.findByRole("heading", {
-        name: /a paper worth listening to/i,
+        name: "New episode",
       }),
     ).toBeInTheDocument();
     const file = new File(["%PDF-fixture"], "research.pdf", {
@@ -261,7 +261,7 @@ describe("podcast workspace", () => {
     expect(createAudio).toBeEnabled();
     fireEvent.click(createAudio);
     expect(
-      await screen.findByRole("heading", { name: "Your ideas, out loud." }),
+      await screen.findByRole("heading", { name: "Episode audio" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download MP3" })).toHaveAttribute(
       "href",
@@ -291,7 +291,7 @@ describe("podcast workspace", () => {
       ),
     );
     render(<App />);
-    await screen.findByRole("heading", { name: /a paper worth listening to/i });
+    await screen.findByRole("heading", { name: "New episode" });
     fireEvent.change(screen.getByLabelText("Research paper PDF"), {
       target: { files: [new File(["text"], "notes.txt")] },
     });
@@ -322,14 +322,14 @@ describe("podcast workspace", () => {
       }),
     );
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome back." });
+    await screen.findByRole("heading", { name: "Sign in" });
     fireEvent.change(screen.getByLabelText("Access key"), {
       target: { value: "a-fixture-access-key" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Open workspace" }));
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: /a paper worth listening to/i }),
+        screen.getByRole("heading", { name: "New episode" }),
       ).toBeInTheDocument(),
     );
     expect(localStorage.length).toBe(0);
@@ -360,9 +360,7 @@ describe("podcast workspace", () => {
       await screen.findByRole("button", { name: "Delete episode" }),
     );
     const dialog = screen.getByRole("alertdialog");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Keep episode" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Delete episode" }));
     fireEvent.click(
@@ -372,7 +370,7 @@ describe("podcast workspace", () => {
     );
     expect(
       await screen.findByRole("heading", {
-        name: /a paper worth listening to/i,
+        name: "New episode",
       }),
     ).toBeInTheDocument();
     expect(deleted).toBe(true);
@@ -382,7 +380,7 @@ describe("podcast workspace", () => {
     window.history.replaceState({}, "", `/?episode=${id}`);
     render(<App />);
     expect(
-      await screen.findByRole("heading", { name: /isn’t here anymore/i }),
+      await screen.findByRole("heading", { name: "Episode not found" }),
     ).toBeInTheDocument();
   });
 

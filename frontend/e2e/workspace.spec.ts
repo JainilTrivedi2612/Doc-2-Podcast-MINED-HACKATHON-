@@ -36,7 +36,7 @@ test("the upload workspace is responsive and validates a chosen PDF", async ({
   });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "A paper worth listening to." }),
+    page.getByRole("heading", { name: "New episode", level: 1 }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Create transcript" }),
@@ -47,7 +47,7 @@ test("the upload workspace is responsive and validates a chosen PDF", async ({
     buffer: Buffer.from("%PDF-browser-fixture"),
   });
   await expect(page.getByText("research.pdf", { exact: true })).toHaveCount(2);
-  await page.getByRole("button", { name: /^Quick/ }).click();
+  await page.getByRole("button", { name: "2 min" }).click();
   await expect(
     page.getByRole("region", { name: "Episode summary" }),
   ).toContainText("~2 minutes");

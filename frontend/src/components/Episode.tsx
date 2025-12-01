@@ -204,7 +204,6 @@ export function Episode({
       <header className="episode-header">
         <div className={`large-cover cover-${coverIndex(job.id)}`}>
           <Icon name="headphones" />
-          <span>Research in conversation</span>
         </div>
         <div className="episode-heading">
           <span className="eyebrow">
@@ -333,19 +332,13 @@ export function Episode({
           <div>
             <h3>
               {job.state === "cancelled"
-                ? "Paused on your terms."
+                ? "Cancelled"
                 : job.task === "audio"
-                  ? "The recording stopped partway."
-                  : "This transcript needs another try."}
+                  ? "Audio generation failed"
+                  : "Transcript generation failed"}
             </h3>
-            <p>
-              {job.error ||
-                "Completed steps are saved. Resume whenever you are ready."}
-            </p>
-            <small>
-              Resuming reuses every saved checkpoint, so finished work isn’t
-              repeated.
-            </small>
+            <p>{job.error || "Completed steps are saved."}</p>
+            <small>Resuming skips the steps that already finished.</small>
           </div>
           <button
             className="primary-button"
@@ -456,10 +449,9 @@ export function Episode({
               {tab === "transcript" && (
                 <>
                   <p className="transcript-intro">
-                    <Icon name="sparkle" />
-                    Synthetic presenters discussing the paper. Select a source
-                    chip to see the exact passage it came from
-                    {timeline ? ", or a timestamp to jump there" : ""}.
+                    The speakers are synthetic. Select a source to see the
+                    quoted passage
+                    {timeline ? ", or a timestamp to play from that line" : ""}.
                   </p>
                   {transcript.segments.map((segment, segmentIndex) => (
                     <section
@@ -547,9 +539,8 @@ export function Episode({
                 <>
                   <div className="sources-head">
                     <p className="transcript-intro">
-                      <Icon name="book" />
-                      Exact quotations from {transcript.paper.filename} for
-                      every claim cited in this conversation.
+                      Quoted passages from {transcript.paper.filename} cited in
+                      the transcript.
                     </p>
                     <label className="library-search inline">
                       <Icon name="search" />
@@ -611,10 +602,10 @@ export function Episode({
                       <h3>Automated evidence review</h3>
                       <p>
                         {reviewer
-                          ? `An independent model (${reviewer.model}) checked every spoken sentence against the source.`
-                          : "This transcript predates sentence-level review."}{" "}
-                        It flags problems but can’t approve accuracy, so please
-                        read the transcript before publishing.
+                          ? `A second model (${reviewer.model}) checked each spoken sentence against the paper.`
+                          : "This transcript has no sentence-level review."}{" "}
+                        This check can miss errors. Read the transcript before
+                        publishing it.
                       </p>
                     </div>
                   </div>
@@ -625,7 +616,7 @@ export function Episode({
                         <dd>{review.supported ?? 0}</dd>
                       </div>
                       <div>
-                        <dt>Connecting lines (no claim)</dt>
+                        <dt>No factual claim</dt>
                         <dd>{review.nonfactual ?? 0}</dd>
                       </div>
                       <div
@@ -644,7 +635,7 @@ export function Episode({
                   )}
                   {(transcript.warnings ?? []).length > 0 && (
                     <>
-                      <h4>Notes from generation</h4>
+                      <h4>Generation notes</h4>
                       <ul className="warning-list">
                         {transcript.warnings!.map((w, i) => (
                           <li key={i}>{w}</li>
@@ -686,7 +677,7 @@ export function Episode({
                     <Context text={source.text} quote={claim.quote} />
                   )}
                 <p className="evidence-note">
-                  Exact quotation from {job.filename}
+                  Quoted from {job.filename}
                   {citingTurns.length > 0 &&
                     `, cited in ${citingTurns.length} ${citingTurns.length === 1 ? "line" : "lines"}`}
                   .
@@ -714,7 +705,7 @@ export function Episode({
                   download
                 >
                   <Icon name="download" />
-                  Download the paper
+                  Download PDF
                 </a>
               </aside>
             )}
@@ -747,8 +738,8 @@ export function Episode({
           >
             <h2 id="delete-title">Delete “{job.title}”?</h2>
             <p>
-              This removes the uploaded paper, transcript, checkpoints and any
-              audio. It can’t be undone.
+              This deletes the uploaded PDF, the transcript and any audio. It
+              cannot be undone.
             </p>
             <div className="dialog-actions">
               <button
@@ -756,7 +747,7 @@ export function Episode({
                 autoFocus
                 onClick={() => setConfirming(false)}
               >
-                Keep episode
+                Cancel
               </button>
               <button
                 className="primary-button danger"
@@ -794,7 +785,7 @@ function Context({ text, quote }: { text: string; quote: string }) {
   const end = Math.min(body.length, at + target.length + 280);
   return (
     <div className="context">
-      <span className="eyebrow">In context</span>
+      <span className="eyebrow">Surrounding text</span>
       <p>
         {start > 0 && "… "}
         {body.slice(start, at)}
@@ -825,12 +816,12 @@ function ProgressCard({
         <div>
           <h3>
             {job.cancel_requested
-              ? "Stopping at a safe checkpoint…"
+              ? "Cancelling…"
               : job.state === "queued"
-                ? "Waiting for a free worker…"
+                ? "Queued"
                 : audio
-                  ? "Giving your conversation a voice…"
-                  : "Turning the paper into a conversation…"}
+                  ? "Generating audio"
+                  : "Generating transcript"}
           </h3>
           <p>
             {audio
@@ -866,7 +857,7 @@ function ProgressCard({
         </ol>
       )}
       <small>
-        Progress is saved as it goes. You can close this tab and come back.
+        Progress is saved. You can close this page and come back later.
       </small>
     </section>
   );

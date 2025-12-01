@@ -67,7 +67,7 @@ export function Sidebar({
         New episode
       </button>
       <div className="library-heading">
-        <span>Your library</span>
+        <span>Episodes</span>
         <span className="count">{total}</span>
       </div>
       {jobs.length > 0 && (
@@ -127,15 +127,7 @@ export function Sidebar({
         })}
         {!jobs.length && (
           <div className="library-empty">
-            <span className="empty-wave" aria-hidden="true">
-              {Array.from({ length: 9 }, (_, i) => (
-                <i key={i} />
-              ))}
-            </span>
-            <p>
-              Your episodes will live here. Start with a paper and we’ll keep
-              every transcript, source and recording together.
-            </p>
+            <p>No episodes yet.</p>
           </div>
         )}
         {jobs.length > 0 && !visible.length && (
@@ -161,12 +153,9 @@ export function Sidebar({
         )}
       </nav>
       <div className="sidebar-footer">
-        <span className="workspace-avatar">
-          <Icon name="headphones" />
-        </span>
         <div>
-          <strong>Personal studio</strong>
-          <small>Keys stay on your server</small>
+          <strong>Local workspace</strong>
+          <small>API keys stay on the server</small>
         </div>
         {signOut && (
           <button

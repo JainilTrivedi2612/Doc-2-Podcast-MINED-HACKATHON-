@@ -10,23 +10,12 @@ import {
 import { Avatar, Icon } from "./Icon";
 
 const styleDetails: Record<string, string> = {
-  interview: "A host draws out the findings from guests.",
-  panel: "Several voices compare views on the paper.",
-  narrative: "A guided story from question to result.",
-  debate: "Speakers test the claims and limitations.",
+  interview: "The host asks, guests answer.",
+  panel: "Speakers discuss the paper together.",
+  narrative: "Walks through the paper in order.",
+  debate: "Speakers question the claims.",
 };
-const audienceDetails: Record<string, string> = {
-  general: "Curious listeners",
-  students: "Coursework level",
-  experts: "Field specialists",
-  youth: "Younger listeners",
-};
-const lengthPresets = [
-  { words: 300, label: "Quick" },
-  { words: 1200, label: "Deep dive" },
-  { words: 2400, label: "Full" },
-  { words: 4800, label: "Long-form" },
-];
+const lengthPresets = [300, 1200, 2400, 4800];
 
 export function NewEpisode({
   caps,
@@ -114,60 +103,14 @@ export function NewEpisode({
 
   return (
     <>
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow light">
-            <Icon name="sparkle" /> Big ideas, a different medium
-          </span>
-          <h1 aria-label="A paper worth listening to.">
-            A paper worth <em>listening to.</em>
-          </h1>
-          <p>
-            Drop in a research PDF and get a multi-voice conversation where
-            every line links back to the page it came from.
-          </p>
-          <ol className="hero-steps" aria-label="How it works">
-            <li>
-              <span>1</span>Upload a paper
-            </li>
-            <li>
-              <span>2</span>Review the cited transcript
-            </li>
-            <li>
-              <span>3</span>Choose voices and listen
-            </li>
-          </ol>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-card paper-card">
-            <i />
-            <i />
-            <i />
-            <i className="hl" />
-            <i />
-            <small>p. 4 · Results</small>
-          </div>
-          <div className="hero-card voice-card-art">
-            <span className="avatar avatar-0 avatar-sm">A</span>
-            <div className="hero-bars">
-              {Array.from({ length: 18 }, (_, i) => (
-                <i key={i} />
-              ))}
-            </div>
-          </div>
-          <div className="hero-card voice-card-art second">
-            <span className="avatar avatar-1 avatar-sm">S</span>
-            <div className="hero-bars">
-              {Array.from({ length: 14 }, (_, i) => (
-                <i key={i} />
-              ))}
-            </div>
-          </div>
-          <span className="hero-cite">
-            <Icon name="book" /> Source 3 · p. 4
-          </span>
-        </div>
-      </section>
+      <header className="page-intro">
+        <h1>New episode</h1>
+        <p>
+          Upload a research PDF to generate a multi-speaker transcript. Each
+          line cites the passage it is based on. You review the transcript, then
+          choose voices to create the audio.
+        </p>
+      </header>
 
       <form className="create-layout" onSubmit={submit} noValidate>
         <div className="create-main">
@@ -175,8 +118,8 @@ export function NewEpisode({
             <header className="card-heading">
               <span className="number-badge">1</span>
               <div>
-                <h2 id="step-paper">Start with a paper</h2>
-                <p>A text-based PDF. Scanned pages aren’t supported yet.</p>
+                <h2 id="step-paper">Paper</h2>
+                <p>Text-based PDF. Scanned pages are not supported.</p>
               </div>
             </header>
             <div
@@ -202,7 +145,7 @@ export function NewEpisode({
                   </span>
                   <span className="file-text">
                     <strong>{file.name}</strong>
-                    <small>{fileSize(file.size)} · ready to upload</small>
+                    <small>{fileSize(file.size)}</small>
                   </span>
                   <button
                     type="button"
@@ -217,7 +160,7 @@ export function NewEpisode({
                   <span className="upload-icon">
                     <Icon name="upload" />
                   </span>
-                  <strong>Drop your research paper here</strong>
+                  <strong>Drop a PDF here</strong>
                   <span>PDF up to {maxMiB} MiB · up to 100 pages</span>
                   <button
                     className="secondary-button small"
@@ -250,7 +193,6 @@ export function NewEpisode({
                   setTitleTouched(true);
                   update("title", e.target.value);
                 }}
-                placeholder="Give this conversation a name"
               />
             </label>
           </section>
@@ -259,8 +201,7 @@ export function NewEpisode({
             <header className="card-heading">
               <span className="number-badge">2</span>
               <div>
-                <h2 id="step-shape">Shape the conversation</h2>
-                <p>Length, format and who it’s for.</p>
+                <h2 id="step-shape">Episode settings</h2>
               </div>
             </header>
 
@@ -287,18 +228,15 @@ export function NewEpisode({
                 role="group"
                 aria-label="Length presets"
               >
-                {lengthPresets.map((preset) => (
+                {lengthPresets.map((words) => (
                   <button
-                    key={preset.words}
+                    key={words}
                     type="button"
-                    className={`chip ${config.target_words === preset.words ? "selected" : ""}`}
-                    aria-pressed={config.target_words === preset.words}
-                    onClick={() => update("target_words", preset.words)}
+                    className={`chip ${config.target_words === words ? "selected" : ""}`}
+                    aria-pressed={config.target_words === words}
+                    onClick={() => update("target_words", words)}
                   >
-                    {preset.label}
-                    <small>
-                      ~{Math.round(preset.words / config.words_per_minute)} min
-                    </small>
+                    {Math.round(words / config.words_per_minute)} min
                   </button>
                 ))}
               </div>
@@ -363,7 +301,6 @@ export function NewEpisode({
                       onChange={() => update("audience", audience)}
                     />
                     <strong>{titleCase(audience)}</strong>
-                    <small>{audienceDetails[audience] ?? ""}</small>
                   </label>
                 ))}
               </div>
@@ -374,8 +311,10 @@ export function NewEpisode({
             <header className="card-heading">
               <span className="number-badge">3</span>
               <div>
-                <h2 id="step-voices">Meet your speakers</h2>
-                <p>One host and up to four guests. Names must be distinct.</p>
+                <h2 id="step-voices">Speakers</h2>
+                <p>
+                  One host and up to four guests, each with a different name.
+                </p>
               </div>
               <span className="card-meta">
                 {config.guests.length + 1} voices
@@ -462,10 +401,9 @@ export function NewEpisode({
 
         <aside className="create-aside">
           <section className="summary-card" aria-label="Episode summary">
-            <div className="summary-cover cover-0">
-              <Icon name="headphones" />
-              <span>{config.title || "Untitled episode"}</span>
-            </div>
+            <h2 className="summary-title">
+              {config.title || "Untitled episode"}
+            </h2>
             <dl className="summary-list">
               <div>
                 <dt>Paper</dt>
@@ -501,7 +439,7 @@ export function NewEpisode({
             )}
             {!caps.generation_ready && (
               <div className="setup-notice">
-                <strong>Connect a writer to start creating</strong>
+                <strong>Groq is not configured</strong>
                 <p>
                   Set <code>GROQ_API_KEY</code>, <code>GROQ_MODEL</code> and a
                   different <code>GROQ_REVIEW_MODEL</code> in the server’s{" "}
@@ -517,7 +455,7 @@ export function NewEpisode({
               {busy ? (
                 <>
                   <span className="spinner light" />
-                  Reading your paper…
+                  Uploading…
                 </>
               ) : (
                 <>
@@ -527,15 +465,14 @@ export function NewEpisode({
               )}
             </button>
             <p className="summary-note">
-              <Icon name="shield" />
-              The transcript comes first. You review it before any audio is
-              made.
+              Audio is created in a separate step, after you review the
+              transcript.
             </p>
           </section>
 
           {recent.length > 0 && (
             <section className="recent-card" aria-label="Recent episodes">
-              <h3>Pick up where you left off</h3>
+              <h3>Recent episodes</h3>
               {recent.map((job) => (
                 <button
                   key={job.id}

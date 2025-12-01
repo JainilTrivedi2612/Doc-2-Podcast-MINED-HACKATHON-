@@ -1,4 +1,4 @@
-"""Exercise the real job API with isolated model/speech fixtures and real media assembly."""
+"""Web API tests with a fake model and fake speech provider, and real audio assembly."""
 
 import json
 import time
@@ -181,13 +181,13 @@ def test_failed_worker_can_be_retried(settings, web_config, research_pdf):
     def factory(*args):
         calls.append(True)
         if len(calls) == 1:
-            raise ProviderError("Controlled provider outage.")
+            raise ProviderError("Simulated provider outage.")
         return generated_transcript(*args)
 
     with TestClient(create_app(settings, web_config, transcript_factory=factory)) as client:
         client.headers["Authorization"] = "Bearer " + TOKEN
         job_id = upload(client, research_pdf).json()["id"]
-        assert wait_for(client, job_id, {"failed"})["error"] == "Controlled provider outage."
+        assert wait_for(client, job_id, {"failed"})["error"] == "Simulated provider outage."
         assert client.post(f"/api/jobs/{job_id}/retry").status_code == 202
         assert wait_for(client, job_id, {"ready", "failed"})["state"] == "ready"
 

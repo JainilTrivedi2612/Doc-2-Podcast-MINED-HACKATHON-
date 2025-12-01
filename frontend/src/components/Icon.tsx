@@ -134,7 +134,6 @@ export function Brand({ compact = false }: { compact?: boolean }) {
       </span>
       <span className="brand-name">
         doc<span className="brand-to">to</span>podcast
-        {!compact && <small>A new way to hear research</small>}
       </span>
     </div>
   );

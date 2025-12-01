@@ -10,11 +10,7 @@ const accents: Record<string, string> = {
   "co.in": "Indian English",
   ie: "Irish English",
 };
-const pauses = [
-  { ms: 150, label: "Brisk", detail: "150 ms" },
-  { ms: 300, label: "Natural", detail: "300 ms" },
-  { ms: 600, label: "Reflective", detail: "600 ms" },
-];
+const pauses = [150, 300, 600];
 
 export function VoiceSettings({
   transcript,
@@ -91,10 +87,10 @@ export function VoiceSettings({
           <Icon name="mic" />
         </span>
         <div>
-          <h2 id="voice-title">Give the conversation a voice</h2>
+          <h2 id="voice-title">Create audio</h2>
           <p>
-            Read the transcript above first. Each speaker gets their own voice,
-            then the turns are stitched together.
+            Choose a voice for each speaker. Read the transcript above before
+            you start.
           </p>
         </div>
       </header>
@@ -117,7 +113,7 @@ export function VoiceSettings({
             </strong>
             <small>
               {caps.gtts_ready
-                ? "Free voices with distinct English accents."
+                ? "Free. Speakers are told apart by English accent."
                 : "Needs FFmpeg and the audio extra on the server."}
             </small>
           </label>
@@ -131,12 +127,10 @@ export function VoiceSettings({
               checked={provider === "elevenlabs"}
               onChange={() => changeProvider("elevenlabs")}
             />
-            <strong>
-              ElevenLabs <span className="tag premium">Natural</span>
-            </strong>
+            <strong>ElevenLabs</strong>
             <small>
               {caps.elevenlabs_ready
-                ? "Use the voice IDs from your ElevenLabs library."
+                ? "Uses voice IDs from your ElevenLabs account."
                 : "Set ELEVENLABS_API_KEY on the server to enable."}
             </small>
           </label>
@@ -147,8 +141,8 @@ export function VoiceSettings({
         <div className="setup-notice">
           <strong>
             {provider === "elevenlabs"
-              ? "ElevenLabs isn’t connected"
-              : "Google TTS isn’t available"}
+              ? "ElevenLabs is not configured"
+              : "Google TTS is not available"}
           </strong>
           <p>
             {provider === "elevenlabs" ? (
@@ -224,17 +218,16 @@ export function VoiceSettings({
         <fieldset className="field">
           <legend>Pause between turns</legend>
           <div className="segmented">
-            {pauses.map((p) => (
-              <label key={p.ms} className={pause === p.ms ? "selected" : ""}>
+            {pauses.map((ms) => (
+              <label key={ms} className={pause === ms ? "selected" : ""}>
                 <input
                   type="radio"
                   name="pause"
-                  value={p.ms}
-                  checked={pause === p.ms}
-                  onChange={() => setPause(p.ms)}
+                  value={ms}
+                  checked={pause === ms}
+                  onChange={() => setPause(ms)}
                 />
-                <strong>{p.label}</strong>
-                <small>{p.detail}</small>
+                <strong>{ms} ms</strong>
               </label>
             ))}
           </div>
@@ -244,8 +237,8 @@ export function VoiceSettings({
       {!valid && (
         <p className="field-hint warn">
           {tooManyForGtts
-            ? "Google TTS has fewer accents than speakers. Use ElevenLabs or fewer guests."
-            : "Give each speaker a different, valid voice."}
+            ? "Google TTS has fewer accents than there are speakers. Use ElevenLabs or fewer guests."
+            : "Each speaker needs a different voice."}
         </p>
       )}
 
@@ -264,14 +257,14 @@ export function VoiceSettings({
       )}
       <div className="submit-row">
         <p>
-          Each turn is recorded separately and resumes from where it stopped if
-          interrupted.
+          Each line is synthesized separately. If generation stops, it resumes
+          from the last finished line.
         </p>
         <button
           className="primary-button"
           disabled={!ready || !reviewed || !valid || busy}
         >
-          {busy ? "Starting audio…" : "Create podcast audio"}
+          {busy ? "Starting…" : "Create podcast audio"}
           <Icon name="headphones" />
         </button>
       </div>

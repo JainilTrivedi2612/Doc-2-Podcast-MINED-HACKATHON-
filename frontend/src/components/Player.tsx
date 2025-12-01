@@ -172,10 +172,7 @@ export function Player({
     <>
       <section className="player-card" ref={card} aria-label="Podcast player">
         <div className="player-heading">
-          <div>
-            <span className="eyebrow light">Ready for a listen</span>
-            <h2>Your ideas, out loud.</h2>
-          </div>
+          <h2>Episode audio</h2>
           <span className="player-meta">
             {clock(job.audio_stats?.duration_seconds ?? 0)} ·{" "}
             {providerLabel(job.audio_stats?.provider ?? "")}
@@ -201,8 +198,8 @@ export function Player({
               ) : (
                 <span className="muted-light">
                   {failed
-                    ? "Your browser blocked playback. Press play to start."
-                    : "Press play or tap any line in the transcript."}
+                    ? "The browser blocked playback. Press play to start."
+                    : "Press play, or select a timestamp in the transcript."}
                 </span>
               )}
               <span className={`eq ${playing ? "on" : ""}`} aria-hidden="true">

@@ -1,69 +1,70 @@
 # Deployment
 
-## Local application
+## Run on your machine
 
-Install Python 3.11+, uv, Node.js 22.12+ and FFmpeg/ffprobe with `libmp3lame` support.
+Install Python 3.11+, uv, Node.js 22.12+ and FFmpeg with ffprobe and `libmp3lame`.
 
 ```bash
 uv sync --locked --all-extras
 npm --prefix frontend ci
 npm --prefix frontend run build
 cp -n .env.example .env
-# Configure the provider/model values in .env.
+# Fill in the Groq settings in .env.
 uv run --no-sync doc2podcast doctor
 uv run --no-sync doc2podcast serve --host 127.0.0.1 --port 8000
 ```
 
-The build is served from the Python package. Node is only needed to develop/build the client.
-`doctor` checks local prerequisites and configuration presence without contacting providers.
-For a built wheel, install its `web,audio` extras and install FFmpeg at the operating-system
-level; then run `doc2podcast serve`.
+The Python package serves the built frontend. Node is only needed to build or develop the
+frontend. `doctor` checks that the tools and settings are present; it does not call any
+provider. If you install from a built wheel, install it with the `web,audio` extras, install
+FFmpeg separately, then run `doc2podcast serve`.
 
-## Configuration
+## Settings
 
-Environment variables override the selected dotenv file. Use
-`doc2podcast --env-file /private/path/studio.env serve` for a dedicated configuration file.
-Keep that file readable only by the deployment user. Never put provider keys in Vite variables.
+Environment variables override the env file. To use a specific file, run
+`doc2podcast --env-file /path/to/studio.env serve`. Only the user running the server should be
+able to read it. Never put API keys in Vite (`VITE_`) variables, because those end up in the
+browser.
 
 | Variable | Purpose |
 | --- | --- |
-| `GROQ_API_KEY` | Server-side generation/review credential |
-| `GROQ_MODEL` | Explicit generation model ID |
-| `GROQ_REVIEW_MODEL` | Different independent-review model ID |
-| `GROQ_REASONING_EFFORT` | Optional generation model reasoning setting |
-| `GROQ_REVIEW_REASONING_EFFORT` | Optional reviewer reasoning setting |
-| `ELEVENLABS_API_KEY` | Credential when ElevenLabs is selected |
-| `DOC2PODCAST_WEB_TOKEN` | Random workspace access key, at least 24 characters for network serving |
-| `DOC2PODCAST_DATA_DIR` | Database and artifact root; default `runs/web` |
-| `DOC2PODCAST_SECURE_COOKIES` | `true` for HTTPS; `false` only for a local HTTP deployment |
-| `DOC2PODCAST_MAX_QUEUE` | Maximum queued/active jobs; default 8 |
-| `DOC2PODCAST_MAX_JOBS` | Workspace job-count limit; default 500 |
+| `GROQ_API_KEY` | Groq key for generation and review |
+| `GROQ_MODEL` | Model ID used to write the transcript |
+| `GROQ_REVIEW_MODEL` | A different model ID used to check it |
+| `GROQ_REASONING_EFFORT` | Optional reasoning setting for the writing model |
+| `GROQ_REVIEW_REASONING_EFFORT` | Optional reasoning setting for the review model |
+| `ELEVENLABS_API_KEY` | Needed only for ElevenLabs voices |
+| `DOC2PODCAST_WEB_TOKEN` | Access key, at least 24 random characters, needed for network access |
+| `DOC2PODCAST_DATA_DIR` | Where the database and files are stored; default `runs/web` |
+| `DOC2PODCAST_SECURE_COOKIES` | `true` for HTTPS; set `false` only for local HTTP |
+| `DOC2PODCAST_MAX_QUEUE` | Maximum queued or running jobs; default 8 |
+| `DOC2PODCAST_MAX_JOBS` | Maximum stored jobs; default 500 |
 
-The remaining transport budget settings are documented in [.env.example](../.env.example).
-Generate an access key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-Do not reuse a provider key as the workspace key. Changing the workspace key invalidates
-existing sessions. All authorized clients share the same library and deletion privileges.
+Timeout and retry settings are listed in [.env.example](../.env.example). Generate an access
+key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Don't reuse a provider
+key as the access key. Changing the access key signs everyone out. Anyone with the key can see
+and delete every episode.
 
 ## Docker Compose
 
-Create/configure `.env`, including `DOC2PODCAST_WEB_TOKEN`, before starting:
+Create `.env`, including `DOC2PODCAST_WEB_TOKEN`, then run:
 
 ```bash
 docker compose up --build -d
 docker compose logs -f studio
 ```
 
-Open [localhost:8000](http://localhost:8000) and enter the workspace access key. Compose binds
-the published port to loopback and uses a named volume for `/data`. It disables secure cookies
-for this local HTTP configuration. The container itself listens on `0.0.0.0`, so the access key
-is required even when the host port is loopback-only.
+Open [localhost:8000](http://localhost:8000) and enter the access key. Compose publishes the
+port on localhost only, stores data in a named volume mounted at `/data`, and turns off secure
+cookies because it serves plain HTTP. The container listens on `0.0.0.0` internally, so the
+access key is still required.
 
-The image includes the built frontend, Python web/audio dependencies, FFmpeg and an HTTP health
-check. It runs as UID 10001. A custom bind mount must be writable by that UID; the supplied
-named volume initializes permissions from the image. Keep the deployment volume private.
-`docker compose down` preserves it; removing the volume deletes all papers and episodes.
+The image contains the built frontend, the Python web and audio dependencies, FFmpeg and a
+health check. It runs as UID 10001, so a bind mount must be writable by that user; the named
+volume sets this up for you. `docker compose down` keeps the volume. Deleting the volume
+deletes all papers and episodes.
 
-For a direct build/run, use the equivalent configuration:
+Without Compose:
 
 ```bash
 docker build -t doc2podcast .
@@ -72,40 +73,37 @@ docker run --rm --name doc2podcast --env-file .env \
   -p 127.0.0.1:8000:8000 -v doc2podcast-data:/data doc2podcast
 ```
 
-## HTTPS hosting
+## HTTPS
 
-Place one application process behind an HTTPS reverse proxy. Keep the application port private,
-set `DOC2PODCAST_SECURE_COOKIES=true`, preserve the original `Host` header and forward the
-original HTTPS scheme. Configure trusted proxy addresses in Uvicorn's `FORWARDED_ALLOW_IPS`
-for the actual proxy network; do not trust forwarded headers from arbitrary direct clients.
-Use the same origin for the frontend and API. Cross-origin credential access is not enabled.
+Put one server process behind an HTTPS reverse proxy and keep the app's port private. Set
+`DOC2PODCAST_SECURE_COOKIES=true`, pass through the original `Host` header and the original
+scheme, and set Uvicorn's `FORWARDED_ALLOW_IPS` to your proxy's address only. Serve the
+frontend and API from the same origin; cross-origin requests with credentials are not
+supported.
 
-Set a proxy upload limit just above 20 MiB for multipart overhead (for example 21 MiB). Allow
-byte-range requests for MP3 playback. Provider generation runs in the worker, so submission
-requests do not need to remain open for the full episode. TLS certificate provisioning,
-firewall access and host updates belong to the deployment environment.
+Set the proxy's upload limit a little above 20 MiB (for example 21 MiB) and allow range
+requests so MP3 seeking works. Generation runs in the background, so upload requests return
+quickly. Certificates, firewall rules and OS updates are up to you.
 
-The application is one workspace, not a public anonymous upload service. Use one Uvicorn worker
-per data directory. A second process is rejected by a server lock. Place data on local persistent
-storage with SQLite locking support, and ensure free disk space for source clips, temporary PCM
-and final audio. Queue/job counts bound concurrency and retention count, not total disk use or
-provider spending; set provider-side budgets and monitor disk usage for the installation.
+This is a single private workspace, not a public upload service. Run one Uvicorn worker per
+data folder; a second process is refused by a lock. Keep the data on local disk that supports
+SQLite locking, with enough space for audio clips and temporary files. The queue and job limits
+do not cap disk use or provider spending, so set budgets with your providers and watch disk
+space.
 
-## Recovery and retention
+## Recovery and backups
 
-Job state is stored in `jobs.sqlite3` with WAL journaling; individual job directories contain
-source documents, transcript checkpoints, request caches and audio artifacts. The server resumes
-interrupted queued work on restart. Cancellation is cooperative at provider/stage boundaries;
-an in-flight provider operation can take up to its configured timeout. Retry preserves matching
-validated checkpoints. Changed transcript/voice configuration needs a new audio run, preventing
-stale audio from being silently attached to a revised episode.
+Jobs are stored in `jobs.sqlite3` (WAL mode). Each job folder holds the PDF, transcript
+checkpoints, cached requests and audio files. Queued work resumes when the server restarts.
+Cancelling takes effect between steps, so a request already in progress can run until its
+timeout. Retrying reuses finished steps that still match. If you change the transcript or
+voices, a new audio run is needed, so old audio is never attached to a changed episode.
 
-Delete terminal episodes from the studio to remove their artifacts and cached research text.
-Back up the entire data directory with the server stopped, or take a consistent filesystem
-snapshot that includes SQLite/WAL and job artifacts. Restore it to a private writable directory
-and start one process against that path. Do not publish the data directory or serve it with a
-generic static-file server: downloads must go through the authenticated artifact routes.
+Deleting a finished episode in the app removes its files and cached text. To back up, stop the
+server or take a filesystem snapshot that includes the SQLite and WAL files and the job
+folders. To restore, copy them to a private, writable folder and start one server on it. Never
+serve the data folder directly; files should only be downloaded through the app.
 
-`GET /api/health` is a process health endpoint, not a provider availability or account-credit
-check. Provider failures appear as sanitized job errors. `doc2podcast validate` and
-`doc2podcast validate-audio` verify canonical outputs without requesting another generation.
+`GET /api/health` only reports that the server is running. It does not check providers or
+account credit. Provider errors appear as job errors. `doc2podcast validate` and
+`doc2podcast validate-audio` check saved outputs without generating anything.
