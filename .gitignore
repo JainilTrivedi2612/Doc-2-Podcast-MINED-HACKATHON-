@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+.env
+.env.*
+!.env.example
+runs/
+dist/
+*.egg-info/
+.DS_Store
+
+# Generated evaluation outputs and private project notes
+/examples/live-smoke/
+/docs/audit/
+/docs/verification/
+/docs/AUDIT_STATUS.md
+/docs/GROUNDING_EVALUATION.md
+/docs/PROJECT_AUDIT.md
+/docs/RESUME_DESCRIPTION.md
+/docs/VALIDATION.md

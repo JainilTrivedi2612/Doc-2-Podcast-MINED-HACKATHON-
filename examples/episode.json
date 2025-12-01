@@ -1,0 +1,11 @@
+{
+  "title": "Research in Conversation",
+  "host": "Alex",
+  "guests": ["Sam", "Riley"],
+  "tone": "curious",
+  "audience": "students",
+  "style": "panel",
+  "target_words": 1200,
+  "words_per_minute": 145,
+  "word_tolerance": 0.2
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "scikit-learn",
+    "title": "Scikit-learn: Machine Learning in Python",
+    "year": 2011,
+    "paper_url": "https://jmlr.org/papers/v12/pedregosa11a.html",
+    "pdf_url": "https://jmlr.org/papers/volume12/pedregosa11a/pedregosa11a.pdf",
+    "sha256": "1c338a6b3c6c1dcafda3990a8098b8b50dd6c77616361396fb75f6822c6e0778",
+    "pdf_pages": 6
+  },
+  {
+    "id": "attention",
+    "title": "Attention Is All You Need",
+    "year": 2017,
+    "paper_url": "https://papers.nips.cc/paper_files/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html",
+    "pdf_url": "https://papers.nips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf",
+    "sha256": "d87d482d5ae7960e2e43d7dd6d21377e60e73e8fce1bf2a01aff7aca8a08c537",
+    "pdf_pages": 11
+  }
+]
