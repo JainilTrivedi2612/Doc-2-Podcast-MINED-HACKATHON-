@@ -1,4 +1,4 @@
-name: Pipeline checks
+name: Application checks
 on:
   push:
   pull_request:
@@ -12,12 +12,50 @@ jobs:
         python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.7.8"
           python-version: ${{ matrix.python }}
-      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: uv sync --locked --all-extras --python ${{ matrix.python }}
       - run: uv run --no-sync ruff check src tests scripts examples/make_sample.py
       - run: uv run --no-sync ruff format --check src tests scripts examples/make_sample.py
       - run: uv run --no-sync pytest --cov=doc2podcast --cov-fail-under=85
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run format:check && npm test && npm run build
+        working-directory: frontend
+      - if: matrix.python == '3.12'
+        run: npx playwright install --with-deps chromium && npm run test:e2e
+        working-directory: frontend
       - run: uv build
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t doc2podcast:check .
+      - name: Start the packaged application
+        run: >-
+          docker run -d --name studio --read-only --tmpfs /tmp
+          --tmpfs /data:uid=10001,gid=10001
+          -e DOC2PODCAST_WEB_TOKEN=container-check-access-key-123456789
+          -e DOC2PODCAST_SECURE_COOKIES=false
+          -p 127.0.0.1:8000:8000 doc2podcast:check
+      - name: Verify health, bundled client and authenticated API
+        shell: bash
+        run: |
+          for attempt in {1..25}; do
+            if curl --fail --silent http://127.0.0.1:8000/api/health; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8000/ | grep 'id="root"'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8000/api/jobs)" = 401
+          curl --fail --silent -H 'Authorization: Bearer container-check-access-key-123456789' http://127.0.0.1:8000/api/jobs
+          docker exec studio /app/.venv/bin/doc2podcast doctor
+      - if: always()
+        run: docker logs studio; docker rm -f studio

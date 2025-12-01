@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 from pathlib import Path
 
 import pymupdf
@@ -47,3 +49,28 @@ def research_pdf(pdf_factory):
             "EXCLUDED CITATION MATERIAL SHOULD NEVER ENTER THE TRANSCRIPT.",
         ]
     )
+
+
+@pytest.fixture(scope="session")
+def tone_mp3(tmp_path_factory):
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("Install FFmpeg for the media integration checks.")
+    path = tmp_path_factory.mktemp("media") / "tone.mp3"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=0.25:sample_rate=44100",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "128k",
+            str(path),
+        ],
+        check=True,
+    )
+    return path

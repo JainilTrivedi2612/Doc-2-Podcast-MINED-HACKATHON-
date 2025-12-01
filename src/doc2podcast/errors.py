@@ -27,6 +27,10 @@ class ContractError(PipelineError):
     pass
 
 
+class CancelledError(PipelineError):
+    """Generation was cancelled at a safe checkpoint."""
+
+
 class RateLimitError(ProviderError):
     def __init__(self, retry_after: float | None = None):
         delay = (

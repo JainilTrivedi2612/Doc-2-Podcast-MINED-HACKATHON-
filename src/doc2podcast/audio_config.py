@@ -21,10 +21,18 @@ class AudioConfig(Contract):
     language: Literal["en"] = "en"
     pause_ms: int = Field(default=300, ge=0, le=2000)
     timeout_seconds: float = Field(default=60, ge=1, le=120)
+    max_synthesis_seconds: float = Field(default=180, ge=1, le=600)
     max_retries: int = Field(default=2, ge=0, le=3)
+    max_retry_delay_seconds: float = Field(default=30, ge=0, le=60)
     max_characters: int = Field(default=100000, ge=1, le=200000)
     max_audio_bytes_per_turn: int = Field(default=20 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+    max_source_bytes: int = Field(default=512 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
+    max_output_bytes: int = Field(default=256 * 1024 * 1024, ge=1024, le=512 * 1024 * 1024)
     max_duration_seconds: int = Field(default=7200, ge=1, le=10800)
+    max_turn_seconds: int = Field(default=900, ge=1, le=1800)
+    processing_timeout_seconds: float = Field(default=300, ge=1, le=1800)
+    sample_rate: Literal[24000, 44100] = 44100
+    bitrate_kbps: Literal[64, 96, 128, 192] = 128
 
     @model_validator(mode="after")
     def explicit_distinct_voices(self) -> AudioConfig:
@@ -57,7 +65,7 @@ def audio_plan(transcript: Transcript, config: AudioConfig) -> dict:
     turns = [turn for segment in transcript.segments for turn in segment.turns]
     if any(not readable_evidence(turn.text) for turn in turns):
         raise ContractError("Dense table/formula fragments must be edited before audio planning.")
-    if any(check.policy_version != 2 for check in transcript.grounding_checks):
+    if any(check.policy_version != 3 for check in transcript.grounding_checks):
         raise ContractError("Regenerate this older transcript with the current grounding policy.")
     characters = sum(len(turn.text) for turn in turns)
     if characters > config.max_characters:

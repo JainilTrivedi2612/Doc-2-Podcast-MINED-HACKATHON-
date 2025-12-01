@@ -6,6 +6,7 @@ import json
 import math
 import re
 import time
+from collections.abc import Callable
 from typing import Protocol, TypeVar
 
 import httpx
@@ -78,7 +79,13 @@ class GroqProvider:
     name = "groq"
     BASE_URL = "https://api.groq.com/openai/v1"
 
-    def __init__(self, settings: Settings, client: httpx.Client | None = None):
+    def __init__(
+        self,
+        settings: Settings,
+        client: httpx.Client | None = None,
+        cancel_check: Callable[[], None] | None = None,
+    ):
+        self.cancel_check = cancel_check or (lambda: None)
         settings.require_key()
         self.settings = settings
         self.model = settings.model.strip()
@@ -106,8 +113,16 @@ class GroqProvider:
         if self._owned_client:
             self._client.close()
 
+    def _pause(self, delay: float) -> None:
+        while delay > 0:
+            self.cancel_check()
+            interval = min(1, delay)
+            time.sleep(interval)
+            delay -= interval
+
     def _request(self, method: str, endpoint: str, body: dict | None = None) -> dict:
         for attempt in range(self.settings.max_retries + 1):
+            self.cancel_check()
             if self.usage.requests >= self.settings.max_calls:
                 raise ProviderError(
                     "Provider request budget exhausted; resume with a larger budget."
@@ -126,7 +141,7 @@ class GroqProvider:
                     raise ProviderError(
                         "Groq connection failed or timed out; retry with --resume."
                     ) from None
-                time.sleep(min(2**attempt, 8))
+                self._pause(min(2**attempt, 8))
                 continue
             if response.status_code == 429:
                 try:
@@ -144,7 +159,7 @@ class GroqProvider:
                 delay = server_delay if server_delay is not None else 2**attempt
                 if attempt < self.settings.max_retries:
                     if delay <= self.settings.max_retry_delay_seconds:
-                        time.sleep(delay)
+                        self._pause(delay)
                         continue
                 if response.status_code == 429:
                     raise RateLimitError(server_delay)

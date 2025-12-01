@@ -254,6 +254,59 @@ def test_failed_evidence_review_cannot_publish_transcript(research_pdf, tmp_path
     assert json.loads((run / "manifest.json").read_text())["status"] == "failed"
 
 
+def test_ambiguous_subject_gets_writer_feedback_before_semantic_review(research_pdf, tmp_path):
+    class Ambiguous(FixtureProvider):
+        drafts = 0
+
+        def generate(self, schema, purpose, payload, instructions, max_tokens):
+            result = super().generate(schema, purpose, payload, instructions, max_tokens)
+            if purpose == "dialogue":
+                self.drafts += 1
+                if self.drafts == 1:
+                    result.turns[-1].text = "It " + result.turns[-1].text.partition(" ")[2]
+            return result
+
+    provider = Ambiguous()
+    transcript = Pipeline(provider).run(
+        research_pdf, EpisodeConfig(target_words=300), tmp_path / "subject"
+    )
+    attempts = [payload for purpose, payload in provider.calls if purpose == "dialogue"]
+    assert len(attempts) == 2
+    assert "Name the source subject" in attempts[1]["validation_feedback"]
+    assert all(
+        not turn.text.startswith("It ") for segment in transcript.segments for turn in segment.turns
+    )
+
+
+def test_unchanged_local_repair_falls_back_to_generator(research_pdf, tmp_path, monkeypatch):
+    class RejectedOnce(FixtureProvider):
+        reviews = 0
+
+        def generate(self, schema, purpose, payload, instructions, max_tokens):
+            result = super().generate(schema, purpose, payload, instructions, max_tokens)
+            if purpose == "review":
+                self.reviews += 1
+                if self.reviews == 1:
+                    result.verdicts[0].verdict = "unsupported"
+                    result.verdicts[0].reason = "The statement requires a corrected subject."
+                    result.verdicts[0].evidence_ids = []
+            return result
+
+    monkeypatch.setattr(
+        "doc2podcast.pipeline.remove_rejected_sentences", lambda dialogue, review: dialogue
+    )
+    provider = RejectedOnce()
+    run = tmp_path / "repair"
+    Pipeline(provider).run(research_pdf, EpisodeConfig(target_words=300), run)
+    rewrites = [
+        payload
+        for purpose, payload in provider.calls
+        if purpose == "dialogue" and "review_feedback" in payload
+    ]
+    assert len(rewrites) == 1
+    assert not (run / "checkpoints/local_repair_000_0.json").exists()
+
+
 def test_stale_request_context_cannot_reuse_valid_looking_checkpoint(research_pdf, tmp_path):
     class Fail(FixtureProvider):
         def check_model(self):
